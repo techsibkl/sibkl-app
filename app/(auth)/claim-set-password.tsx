@@ -63,9 +63,10 @@ const Page = () => {
 		);
 		const json = await res.json();
 		if (json.success) {
-			// Call react query here
+			// Same key as useSinglePersonQuery. A mismatch left the screen
+			// on its own fetch, which can 404 until this link commits.
 			await qc.prefetchQuery({
-				queryKey: ["person", personId],
+				queryKey: ["people", personId],
 				queryFn: () => fetchPersonById(personId),
 			});
 			router.replace({
