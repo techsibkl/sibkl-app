@@ -103,6 +103,18 @@ export function defineAbilityFor(person: Person | null): AnyAbility {
 			can("read", "PeopleScopedUnmasked");
 		}
 
+		// GET /people/:id and people lists omit home address unless this permission is present.
+		// The person can still see their own address. Phone and email are not gated here.
+		const homeAddressRoles: string[] = [
+			Role.CELL_ADMIN,
+			Role.PEOPLE_ADMIN,
+			Role.DISTRICT_PASTOR,
+			Role.DISTRICT_ADMIN
+		];
+		if (person.roles?.some(role => homeAddressRoles.includes(role))) {
+			can("read", "PeopleHomeAddress");
+		}
+
 		if (
 			person?.roles?.includes(Role.SENIOR_PASTOR) ||
 			person?.roles?.includes(Role.SUPER_ADMIN)
