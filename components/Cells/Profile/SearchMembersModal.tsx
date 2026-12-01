@@ -9,17 +9,13 @@ type SearchMembersModalProps = {
 	members: any[];
 	memberStatuses?: Record<number, string>;
 	isLeader?: boolean;
-	canRemoveMembers?: boolean;
+	canRemoveMember?: (member: any) => boolean;
 	canReviewJoinRequests?: boolean;
 	currentPersonId?: number;
 	isUpdating?: number | null;
 	onAccept?: (memberId: number) => void;
 	onReject?: (memberId: number) => void;
 	onRemoveMember?: (memberId: number) => void;
-	cellLeader1Id?: number | null;
-	cellLeader2Id?: number | null;
-	zoneLeader1Id?: number | null;
-	zoneLeader2Id?: number | null;
 };
 
 const SearchMembersModal = forwardRef<
@@ -31,17 +27,13 @@ const SearchMembersModal = forwardRef<
 			members,
 			memberStatuses = {},
 			isLeader = false,
-			canRemoveMembers = false,
+			canRemoveMember,
 			canReviewJoinRequests = false,
 			currentPersonId,
 			isUpdating = null,
 			onAccept,
 			onReject,
 			onRemoveMember,
-			cellLeader1Id,
-			cellLeader2Id,
-			zoneLeader1Id,
-			zoneLeader2Id,
 		},
 		ref,
 	) => {
@@ -99,7 +91,7 @@ const SearchMembersModal = forwardRef<
 						members={members}
 						searchQuery={searchQuery}
 						isLeader={isLeader}
-						canRemoveMembers={canRemoveMembers}
+						canRemoveMember={canRemoveMember}
 						canReviewJoinRequests={canReviewJoinRequests}
 						currentPersonId={currentPersonId}
 						memberStatuses={memberStatuses}
@@ -107,10 +99,6 @@ const SearchMembersModal = forwardRef<
 						onReject={onReject}
 						isUpdating={isUpdating}
 						onRemoveMember={onRemoveMember}
-						cellLeader1Id={cellLeader1Id}
-						cellLeader2Id={cellLeader2Id}
-						zoneLeader1Id={zoneLeader1Id}
-						zoneLeader2Id={zoneLeader2Id}
 					/>
 				</View>
 			</BottomSheetModal>

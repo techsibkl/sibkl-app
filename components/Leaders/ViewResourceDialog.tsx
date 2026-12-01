@@ -22,6 +22,15 @@ const ViewResourceDialog = ({ resource }: ViewResourceDialogProps) => {
 	const [isWatching, setIsWatching] = useState(false);
 	const canShare =
 		resource.shareable !== false && Number(resource.shareable) !== 0;
+
+	const handleItemPress = async (url: string) => {
+		try {
+			await Linking.openURL(url);
+		} catch (error) {
+			console.error("Error opening URL:", error);
+		}
+	};
+
 	const hasShareTarget = !!(
 		resource.drive_view_link ||
 		resource.vimeo_link ||

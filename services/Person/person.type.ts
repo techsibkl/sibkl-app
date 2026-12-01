@@ -46,6 +46,7 @@ export type Person = {
 	cell_ids: number[];
 	district_ids: number[];
 	leader_of_cell_ids?: number[]; // Cell leader of these cells
+	zone_leader_of_cell_ids?: number[]; // Cells in zones this person leads
 	core_of_cell_ids?: number[]; // Cell core team of these cells
 	pastor_district_ids: number[];
 	admin_district_ids: number[];
@@ -66,4 +67,10 @@ export type MaskedPerson = {
 	/** True when this person's id exists on users.people_id. */
 	has_account?: boolean;
 	migrate_extra_info?: string; // Extra info for migration
+};
+
+/** Minimal row returned after a verified-email claim lookup. */
+export type UnclaimedSuggestion = {
+	id: number;
+	full_legal_name: string;
 };

@@ -15,7 +15,7 @@ export const sendSmsOTP = async (personId: number): Promise<ReturnVal> => {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ person_id: personId }),
 			},
-			{ allowUnauthenticated: true }
+			{ allowUnauthenticated: true },
 		);
 		return response.json();
 	} catch (error) {
@@ -30,7 +30,7 @@ export const sendSmsOTP = async (personId: number): Promise<ReturnVal> => {
  */
 export const verifySmsOTP = async (
 	personId: number,
-	otpCode: string
+	otpCode: string,
 ): Promise<ReturnVal> => {
 	try {
 		const response = await secureFetch(
@@ -40,7 +40,7 @@ export const verifySmsOTP = async (
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ person_id: personId, otpCode }),
 			},
-			{ allowUnauthenticated: true }
+			{ allowUnauthenticated: true },
 		);
 		return response.json();
 	} catch (error) {
@@ -49,10 +49,13 @@ export const verifySmsOTP = async (
 	}
 };
 
-export const sendOTP = async (
+/** Returned by otp/create when Firebase already has this email. No OTP is sent. */
+export const EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED";
+
+export const sendEmailOTP = async (
 	personid: number | null,
-	email: string | null
-) => {
+	email: string | null,
+): Promise<ReturnVal> => {
 	try {
 		let payload = {};
 		if (personid && !email) {
@@ -75,19 +78,23 @@ export const sendOTP = async (
 				},
 				body: JSON.stringify(payload),
 			},
-			{ allowUnauthenticated: true }
+			{ allowUnauthenticated: true },
 		);
-		const json = await response.json();
+		const json: ReturnVal = await response.json();
 		return json;
 	} catch (error) {
 		console.error(error);
+		return {
+			success: false,
+			message: "Failed to send verification code.",
+		};
 	}
 };
 
 export const verifyOTP = async (
 	personid: number | null,
 	email: string | null,
-	otpCode: string
+	otpCode: string,
 ): Promise<ReturnVal> => {
 	try {
 		let payload = {};
@@ -104,6 +111,8 @@ export const verifyOTP = async (
 			};
 		}
 
+		console.log("verifyOTP payload", payload);
+
 		const response = await secureFetch(
 			`${apiEndpoints.otp.verify}`,
 			{
@@ -113,7 +122,7 @@ export const verifyOTP = async (
 				},
 				body: JSON.stringify(payload),
 			},
-			{ allowUnauthenticated: true }
+			{ allowUnauthenticated: true },
 		);
 		const json = await response.json();
 		return json;
