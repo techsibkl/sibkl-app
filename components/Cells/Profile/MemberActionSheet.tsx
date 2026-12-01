@@ -1,6 +1,15 @@
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import { useToggleCoreMemberMutation } from "@/hooks/CellAttendance/useCellAttendanceQuery";
+import {
+	invalidateCellRoster,
+	patchCellMemberStatus,
+	useCellAccess,
+} from "@/hooks/Cell/useCellAccess";
+import { removeCellMembers } from "@/services/Cell/cell.service";
 import { Person } from "@/services/Person/person.type";
+import { canDeleteCellMember } from "@/utils/casl/helper";
+import { myToast } from "@/utils/helper";
+import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import {
 	MessageCircle,
@@ -22,6 +31,7 @@ import {
 	TouchableOpacity,
 	View,
 } from "react-native";
+import Toast from "react-native-toast-message";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const SCREEN_HEIGHT = Dimensions.get("window").height;
@@ -38,12 +48,7 @@ interface MemberActionSheetProps {
 	visible: boolean;
 	onClose: () => void;
 	member: Person | null;
-	cellId?: number;
-	isLeader?: boolean;
-	canRemoveMember?: boolean;
-	currentPersonId?: number;
-	onRemove?: (memberId: number) => void;
-	onCoreToggled?: () => void;
+	cellId: number;
 }
 
 const MemberActionSheet: React.FC<MemberActionSheetProps> = ({
@@ -51,12 +56,13 @@ const MemberActionSheet: React.FC<MemberActionSheetProps> = ({
 	onClose,
 	member,
 	cellId,
-	isLeader = false,
-	canRemoveMember = false,
-	currentPersonId,
-	onRemove,
-	onCoreToggled,
 }) => {
+	const queryClient = useQueryClient();
+	const { ability, personId, isLeader, cell } = useCellAccess(cellId);
+	const canRemoveMember = Boolean(
+		member &&
+			canDeleteCellMember(ability, cellId, member, cell?.district_id),
+	);
 	const heightAnim = useRef(new Animated.Value(0)).current;
 
 	const currentHeightRef = useRef(0);
@@ -187,8 +193,27 @@ const MemberActionSheet: React.FC<MemberActionSheetProps> = ({
 	};
 
 	const handleRemove = async () => {
-		onRemove?.(member.id);
-		closeSheet();
+		if (!member || !canRemoveMember) return;
+		setShowConfirmDialog(false);
+		try {
+			await removeCellMembers(cellId, [member.id], personId ?? -1);
+			patchCellMemberStatus(queryClient, cellId, member.id, "REMOVED");
+			invalidateCellRoster(queryClient, cellId, personId);
+			Toast.show(
+				myToast({
+					success: true,
+					message: `${member.full_legal_name} removed from cell`,
+				}),
+			);
+			closeSheet();
+		} catch (err: any) {
+			Toast.show(
+				myToast({
+					success: false,
+					message: err?.message || "Failed to remove member",
+				}),
+			);
+		}
 	};
 
 	const handleToggleCore = async () => {
@@ -199,7 +224,6 @@ const MemberActionSheet: React.FC<MemberActionSheetProps> = ({
 				memberIds: [member.id],
 				isCore: newIsCore,
 			});
-			onCoreToggled?.();
 			closeSheet();
 		} catch (error) {
 			console.error("Error toggling core status:", error);
@@ -216,9 +240,9 @@ const MemberActionSheet: React.FC<MemberActionSheetProps> = ({
 	);
 	const canToggleCore =
 		isLeader &&
-		currentPersonId != null &&
+		personId != null &&
 		member != null &&
-		member.id !== currentPersonId &&
+		member.id !== personId &&
 		!isCellOrZoneLeader;
 	// Rank is already enforced by canRemoveMember. Hiding every cell and zone
 	// leader here also hid Remove from callers who outrank that person.

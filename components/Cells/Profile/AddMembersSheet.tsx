@@ -1,6 +1,7 @@
 import SharedButton from "@/components/shared/SharedButton";
 import { SharedSearchBar } from "@/components/shared/SharedSearchBar";
 import { useAddCellMembersMutation } from "@/hooks/CellAttendance/useCellAttendanceQuery";
+import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
 import { usePeopleScopedMaskedFieldsQuery } from "@/hooks/People/usePeopleQuery";
 import { MaskedPerson, Person } from "@/services/Person/person.type";
 import { useAuthStore } from "@/stores/authStore";
@@ -18,16 +19,8 @@ import {
 } from "react-native";
 import Toast from "react-native-toast-message";
 
-type CellMemberRef = {
-	id: number;
-	status?: string;
-	member_status?: string;
-};
-
 type AddMembersSheetProps = {
 	cellId: number;
-	currentMembers?: CellMemberRef[];
-	onSuccess?: (addedIds: number[]) => void;
 };
 
 type SearchEntry = {
@@ -35,18 +28,6 @@ type SearchEntry = {
 	name: string;
 	email: string;
 };
-
-function memberStatus(member: CellMemberRef) {
-	return member.status || member.member_status || "ACTIVE";
-}
-
-function rosterSignature(members: CellMemberRef[]) {
-	let signature = "";
-	for (const member of members) {
-		signature += `${member.id}:${member.status ?? ""}:${member.member_status ?? ""};`;
-	}
-	return signature;
-}
 
 const MemberResultRow = React.memo(function MemberResultRow({
 	person,
@@ -87,8 +68,9 @@ const MemberResultRow = React.memo(function MemberResultRow({
 });
 
 const AddMembersSheet = forwardRef<BottomSheetModal, AddMembersSheetProps>(
-	({ cellId, currentMembers = [], onSuccess }, ref) => {
+	({ cellId }, ref) => {
 		const { user } = useAuthStore();
+		const { data: cell } = useSingleCellQuery(cellId);
 		const [searchTerm, setSearchTerm] = useState("");
 		const [debouncedSearch, setDebouncedSearch] = useState("");
 		const [selectedPeople, setSelectedPeople] = useState<
@@ -124,13 +106,11 @@ const AddMembersSheet = forwardRef<BottomSheetModal, AddMembersSheetProps>(
 			};
 		}, [debouncedSetSearch]);
 
-		// Parent builds a new members array every render. Key off the contents.
-		const membersKey = rosterSignature(currentMembers);
 		const roster = useMemo(() => {
 			const occupiedMemberIds = new Set<number>();
 			const reactivateMemberIds = new Set<number>();
-			for (const member of currentMembers) {
-				const status = memberStatus(member);
+			for (const member of cell?.members ?? []) {
+				const status = member.status || member.member_status || "ACTIVE";
 				if (status === "ACTIVE" || status === "PENDING") {
 					occupiedMemberIds.add(member.id);
 				} else if (status === "REJECTED" || status === "REMOVED") {
@@ -138,9 +118,7 @@ const AddMembersSheet = forwardRef<BottomSheetModal, AddMembersSheetProps>(
 				}
 			}
 			return { occupiedMemberIds, reactivateMemberIds };
-			// currentMembers is read only when membersKey changes
-			// eslint-disable-next-line react-hooks/exhaustive-deps
-		}, [membersKey]);
+		}, [cell?.members]);
 
 		const searchablePeople = useMemo(() => {
 			const entries: SearchEntry[] = [];
@@ -225,7 +203,6 @@ const AddMembersSheet = forwardRef<BottomSheetModal, AddMembersSheetProps>(
 				setSelectedPeople([]);
 				setSearchTerm("");
 				(ref as React.RefObject<BottomSheetModal>).current?.close();
-				onSuccess?.(addedIds);
 				Toast.show(
 					myToast({
 						success: true,
