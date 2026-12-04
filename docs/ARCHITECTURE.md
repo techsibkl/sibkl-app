@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## 6. Navigation architecture
 
-`app/(auth)/_layout.tsx` is a Stack: `splash`, `sign-in`, `sign-up`, `new-account`, `selected-account`, `verify-otp`, `claim-set-password`, `complete-profile`, `forgot-password`.
+`app/(auth)/_layout.tsx` is a Stack: `splash`, `sign-in`, `sign-up`, `new-account`, `suggest-profile`, `selected-account`, `verify-otp`, `claim-set-password`, `complete-profile`, `forgot-password`. `suggest-profile` is the screen after email verification. `selected-account` is still registered. No screen navigates to it.
 
 `app/(app)/_layout.tsx` is expo-router `Tabs`. Visible tabs are gated by `useFeatureFlag` except Home and Settings: `home`, `cells`, `events` (hidden for guests), `people`, `flows` (title Follow-up, flag `guestFollowUp`), `leaders` (`leadersPage`), `settings`. Tabs with `href: null`: `announcements`, `notifications`, `profile`.
 
@@ -118,7 +118,7 @@ Runtime flags come from `GET /system/config`. `hooks/useFeatureFlag.ts` requires
 | --- | --- | --- |
 | `useAuthStore` | `stores/authStore.ts` | Firebase user, app user, guest flag, CASL ability, `personRevision` |
 | `useSystemStore` | `stores/systemStore.ts` | Feature flags, launch versions, app status |
-| `useClaimStore` | `stores/claimStore.ts` | Selected profile and verification channel, memory only |
+| `useClaimStore` | `stores/claimStore.ts` | Selected profile, verification channel, `claimToken`, suggestion list. Memory only |
 | Sign-up pending | `stores/signUpStore.ts` | Email and password in memory until Firebase signup |
 
 TanStack Query defaults in `app/_layout.tsx`: `staleTime` 10 minutes, `gcTime` 5 minutes, refetch on reconnect, no refetch on window focus.
@@ -131,11 +131,12 @@ Auth, claim, and sign-up Zustand state is memory-only. It is not written to disk
 | --- | --- |
 | Sign-in | `authStore.signIn` calls `signInWithEmailAndPassword`, then `handleAuthStateChange`. Screen `app/(auth)/sign-in.tsx` |
 | Guest | `authStore.guestLogin` sets `isGuest` with no Firebase user |
-| New account email | `app/(auth)/new-account.tsx` sends `POST /otp/create` and stores pending sign-up |
-| Claim list | `app/(auth)/sign-up.tsx` loads `GET /people/with-no-uid` |
-| OTP | `app/(auth)/verify-otp.tsx`. SMS success goes to `claim-set-password`. Email with a selected profile verifies then goes there. Email with no profile calls `createUserWithEmailAndPassword` and goes to `complete-profile` |
+| Signup email | `app/(auth)/sign-up.tsx` sends `POST /otp/create` with the email and stores it on `signUpStore`. `EMAIL_ALREADY_REGISTERED` stops the flow |
+| OTP | `app/(auth)/verify-otp.tsx`. Email success stores `claim_token` and opens `suggest-profile`. SMS runs only when a profile is already selected, then opens `claim-set-password` |
+| Suggestions | `suggest-profile.tsx` POSTs `people/suggest-unclaimed` with `claim_token`. Claim opens `claim-set-password`. A new account opens `new-account` |
+| New account password | `new-account.tsx` calls `createUserWithEmailAndPassword` and opens `complete-profile` with no person id |
 | Link | `claim-set-password.tsx` creates the Firebase user, then POSTs `users/create-user-with-existing-person` |
-| Profile | `complete-profile.tsx` `updatePeople` when a person id was claimed, otherwise `authStore.signUp` which POSTs `users/create-account` |
+| Profile | `complete-profile.tsx` `updatePeople` when a person id was claimed, otherwise `authStore.signUp` which POSTs `users/create-account`. A claimed id waits out a 404 before showing the form. See `docs/CLAIM_ACCOUNT.md` |
 | Password reset | `app/(auth)/forgot-password.tsx` `sendPasswordResetEmail` |
 | Password change | `settings/changePassword` `user.updatePassword` after `ReauthModel` `reauthenticateWithCredential` |
 | Email change | `settings/changeEmail` reauth then `updateEmail` |
@@ -181,7 +182,7 @@ Services and methods that are called:
 | `services/Auth/auth.service.ts` | POST `users/create-account`, GET `users/get-person-of-uid`, DELETE `users/delete-account` |
 | `services/OTP/otp.service.ts` | POST `otp/send-sms`, `otp/verify-sms`, `otp/create`, `otp/verify`, all with `allowUnauthenticated` |
 | `services/User/user.service.ts` | PUT `users/update-device-token` |
-| `services/Person/person.service.ts` | GET `people`, `people/paginated`, `people/:id`, `people/scoped`, `people/scoped-masked`, `people/with-no-uid` (unauthenticated), PUT `people/update/:id` |
+| `services/Person/person.service.ts` | GET `people`, `people/paginated`, `people/:id`, `people/scoped`, `people/scoped-masked`, POST `people/suggest-unclaimed` (unauthenticated, body `claim_token`), PUT `people/update/:id` |
 | `services/Cell/cell.service.ts` | GET `cells`, `cells/public`, `cells/:id`. POST join, remove-members, add-members, toggle-core. PUT member-status |
 | `services/CellAttendance/cellAttendance.service.ts` | Session create, sign-in, manual sign-in, remove attendee, list, get, PATCH close, attendance stats |
 | `services/Event/event.service.ts` | GET `events?status=published`, GET `events/:id`, POST participants, GET `events/myEvents`, POST `events/claimMyEvents`, POST check-in |
@@ -314,7 +315,8 @@ npm scripts `ios:dev`, `ios:staging`, `ios:prod`, `android:*` run `expo run:ios`
 
 - Firebase Auth on device for email and password, including reauthentication before password or email change.
 - API calls attach the Firebase ID token except for guest mode and `allowUnauthenticated` service options.
-- Client CASL from `utils/casl/defineAbilityFor.ts` is built in `handleAuthStateChange` and `refreshPerson`. Screens such as `app/(app)/cells/profile/[id].tsx` call `ability.can`. `utils/casl/helper.ts` `canDeleteCellMember` is used on the cell profile screen. `hasAbility` in that helper has no callers.
+- Client CASL from `utils/casl/defineAbilityFor.ts` is built in `handleAuthStateChange` and `refreshPerson`. Cell actions go through `hooks/Cell/useCellAccess.ts`. `utils/casl/helper.ts` `canDeleteCellMember` ranks the target (zone leader, cell leader, core, member) and is used by `MemberActionSheet`. `hasAbility` in that helper has no callers.
+- `PeopleHomeAddress` is granted to Cell Admin, People Admin, District Pastor, and District Admin. `app/(app)/profile/[id].tsx` also shows `full_home_address` on the signed-in person's own profile. Phone and email are not gated by that subject.
 - Camera permission strings are in `app.config.ts`.
 - Account delete calls the backend `DELETE /users/delete-account` and then deletes the Firebase user on the device.
 
