@@ -80,7 +80,7 @@ export default function SettingsScreen() {
 		{
 			id: "privacy",
 			icon: <FileTextIcon className="w-6 h-6 text-gray-400" />,
-			title: "Privacy Policy",
+			title: "Privacy Notice",
 			subtitle: agreedLabel,
 			onPress: () => router.push("/(app)/settings/privacy" as any),
 		},
