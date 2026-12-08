@@ -35,7 +35,7 @@ const NotificationItem = ({ notification }: Props) => {
 				`/(app)/flows?flow_id=${notification.ref_id}&isMeMode=true`,
 			);
 		} else if (notification.type === "resources") {
-			router.push(`/(app)/leaders?resource_id=${notification.ref_id}`);
+			router.push(`/(app)/resources?resource_id=${notification.ref_id}`);
 		} else if (notification.type === "announcements") {
 			router.push(
 				`/(app)/announcements?announcement_id=${notification.ref_id}`,

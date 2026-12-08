@@ -16,7 +16,7 @@ const CategoryList = ({ groupedResources, isLoading }: CategoryListProps) => {
 
 	const goToAll = (category: string) => {
 		router.push({
-			pathname: "/(app)/leaders/[category]",
+			pathname: "/(app)/resources/[category]",
 			params: { category: category },
 		});
 	};

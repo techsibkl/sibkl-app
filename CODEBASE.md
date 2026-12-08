@@ -91,7 +91,7 @@ Home and Settings are always shown. The others use `useFeatureFlag` and `href: n
 | Events | `events` | `events` | Also hidden for guests. Tab bar hidden on `qrScan` |
 | People | `people` | `people` | |
 | Follow-up | `flows` | `guestFollowUp` | Flag name is historical; it gates the whole tab |
-| Leaders | `leaders` | `leadersPage` | |
+| Resources | `resources` | `resources` | API also returns `leadersPage` for older builds |
 | Settings | `settings` | always | |
 
 ### Hidden from tab bar (`href: null` always)
@@ -236,7 +236,7 @@ Components: `FlowSelect`, `StatusTabs`, `PeopleFlowAssignedList`, action dialogs
 
 ---
 
-### `leaders/`
+### `resources/`
 
 | File | Role |
 |------|------|
@@ -518,7 +518,7 @@ app/_layout.tsx                    ← Root Stack, auth redirect, FCM
 │   ├── events/_layout.tsx         ← flag `events` and not guest
 │   ├── people/_layout.tsx
 │   ├── flows/_layout.tsx
-│   ├── leaders/_layout.tsx
+│   ├── resources/_layout.tsx
 │   ├── settings/_layout.tsx
 │   ├── announcements/_layout.tsx  ← hidden tab
 │   ├── notifications/_layout.tsx  ← hidden tab
