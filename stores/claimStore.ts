@@ -6,7 +6,7 @@ export type ClaimVerificationChannel = "email" | "sms";
 interface ClaimState {
   selectedProfile: MaskedPerson | null;
   verificationChannel: ClaimVerificationChannel | null;
-  /** Short-lived proof from email OTP verify. Memory only. */
+  /** Short-lived proof from email or phone OTP verify. Memory only. */
   claimToken: string | null;
   /** Null until a suggest call has finished. An empty array means no match. */
   suggestions: UnclaimedSuggestion[] | null;
@@ -15,6 +15,7 @@ interface ClaimState {
   setClaimSession: (
     token: string,
     suggestions: UnclaimedSuggestion[] | null,
+    channel?: ClaimVerificationChannel,
   ) => void;
   reset: () => void;
 }
@@ -30,12 +31,12 @@ export const useClaimStore = create<ClaimState>((set) => ({
   ...cleared,
   setSelectedProfile: (profile) => set({ selectedProfile: profile }),
   setVerificationChannel: (channel) => set({ verificationChannel: channel }),
-  setClaimSession: (claimToken, suggestions) =>
-    set({
+  setClaimSession: (claimToken, suggestions, channel) =>
+    set((state) => ({
       claimToken,
       suggestions,
       selectedProfile: null,
-      verificationChannel: "email",
-    }),
+      verificationChannel: channel ?? state.verificationChannel ?? "email",
+    })),
   reset: () => set({ ...cleared }),
 }));
