@@ -1,4 +1,4 @@
-import { inputPadding } from "@/constants/const_styles";
+import { inputPadding, inputPaddingComfort } from "@/constants/const_styles";
 import React, { ReactElement } from "react";
 import { Controller } from "react-hook-form";
 import {
@@ -28,6 +28,7 @@ type Props = {
 		| ((e: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => void)
 		| undefined;
 	secureTextEntry?: boolean;
+	style?: "comfort" | "compact";
 	ref?: React.RefObject<TextInput | null>;
 };
 
@@ -47,6 +48,7 @@ export const FormField = ({
 	onChangeText: onChangeTextCallback,
 	onSubmitEditing: onSubmitEditingCallBack,
 	secureTextEntry = false,
+	style = "compact",
 	ref,
 }: Props) => (
 	<View>
@@ -63,7 +65,11 @@ export const FormField = ({
 						{icon && <View className="mr-3">{icon}</View>}
 						<TextInput
 							ref={ref}
-							style={inputPadding}
+							style={
+								style === "comfort"
+									? inputPaddingComfort
+									: inputPadding
+							}
 							className={`font-regular flex-1 ${disabled ? `text-gray-400` : `text-text`}`}
 							placeholder={placeholder}
 							placeholderTextColor="#9ca3af"

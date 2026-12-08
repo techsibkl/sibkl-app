@@ -69,8 +69,11 @@ export type MaskedPerson = {
 	migrate_extra_info?: string; // Extra info for migration
 };
 
-/** Minimal row returned after a verified-email claim lookup. */
+/** Row returned after both email and phone are verified. */
 export type UnclaimedSuggestion = {
 	id: number;
 	full_legal_name: string;
+	email?: string | null;
+	phone?: string | null;
+	matches?: Array<"email" | "phone">;
 };

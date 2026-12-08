@@ -2,6 +2,7 @@ import { FormField } from "@/components/shared/FormField";
 import PulsingLogo from "@/components/shared/PulsingLogo";
 import { fetchPersonById } from "@/services/Person/person.service";
 import { useClaimStore } from "@/stores/claimStore";
+import { useSignUpStore } from "@/stores/signUpStore";
 import { apiEndpoints } from "@/utils/endpoints";
 import { secureFetch } from "@/utils/secureFetch";
 import {
@@ -24,6 +25,7 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import SibklText from "../../assets/images/sibkl-text-white.png";
+import { inputPaddingComfort } from "@/constants/const_styles";
 
 type signUpFormData = {
 	email: string;
@@ -35,20 +37,23 @@ const Page = () => {
 
 	const router = useRouter();
 	const qc = useQueryClient();
-	const { full_email, id } = useLocalSearchParams();
-	const { verificationChannel, claimToken } = useClaimStore();
+	const { id } = useLocalSearchParams();
+	const { selectedProfile, claimToken } = useClaimStore();
+	const { pendingSignUp, setPendingSignUp } = useSignUpStore();
+	const verifiedEmail = pendingSignUp?.email?.trim() ?? "";
+	const personId = Number(Array.isArray(id) ? id[0] : id);
+	const hasPerson = Number.isInteger(personId) && personId > 0;
 
-	// When verified via SMS the person may not have an email on file, so the
-	// field must be editable. Email-verified accounts already have a confirmed
-	// address and must stay read-only.
-	const isEmailEditable = verificationChannel === "sms" && !claimToken;
+	// A new account uses the verified email and cannot change it.
+	// Claiming a profile that has no email of its own can still set one.
+	const isEmailEditable = !!selectedProfile && !selectedProfile.email?.trim();
 
 	const {
 		control,
 		handleSubmit,
 		formState: { errors, isSubmitting },
 	} = useForm<signUpFormData>({
-		defaultValues: { email: String(full_email) ?? "", password: "" },
+		defaultValues: { email: verifiedEmail, password: "" },
 	});
 
 	const createUserAndGoToCompleteProfile = async (personId: number) => {
@@ -58,6 +63,7 @@ const Page = () => {
 				method: "POST",
 				body: JSON.stringify({
 					people_id: personId,
+					...(claimToken ? { claim_token: claimToken } : {}),
 				}),
 			},
 		);
@@ -90,7 +96,16 @@ const Page = () => {
 			}
 
 			await createUserWithEmailAndPassword(getAuth(), email, password);
-			await createUserAndGoToCompleteProfile(Number(id));
+			if (!hasPerson) {
+				setPendingSignUp({
+					email,
+					password: "",
+					phone: pendingSignUp?.phone,
+				});
+				router.replace("/(auth)/complete-profile");
+				return;
+			}
+			await createUserAndGoToCompleteProfile(personId);
 		} catch (err: any) {
 			if (err.code === "auth/email-already-in-use") {
 				Alert.alert(
@@ -128,11 +143,10 @@ const Page = () => {
 			</View>
 			<View className="bg-background py-10 px-6 rounded-t-[30px] h-full">
 				<Text className="text-3xl font-bold text-gray-700 mb-2">
-					Claim Account
+					{hasPerson ? "Claim Account" : "Create Account"}
 				</Text>
 				<Text className="font-regular text-gray-700 mb-8">
-					You&apos;re almost there! Enter your new password to claim
-					your account.
+					You're almost there! Set a password for your verified email.
 				</Text>
 
 				<View className="gap-y-6">
@@ -145,6 +159,7 @@ const Page = () => {
 									? "Email Address"
 									: "Claim Email (Verified)"
 							}
+							style="comfort"
 							control={control}
 							errors={errors}
 							disabled={!isEmailEditable}
@@ -163,13 +178,13 @@ const Page = () => {
 							}
 							icon={<Mail size={20} color="#6b7280" />}
 						/>
-						{isEmailEditable && (
+						{isEmailEditable && selectedProfile ? (
 							<Text className="text-xs text-text-secondary mt-1 ml-1">
-								Your profile doesn&apos;t have an email. Enter
-								the email you&apos;d like to use to create your
-								account.
+								Your profile doesn&apos;t have an email. This
+								starts as the email you verified. You can change
+								it.
 							</Text>
-						)}
+						) : null}
 					</View>
 
 					{/* Password input */}
@@ -181,6 +196,7 @@ const Page = () => {
 							ref={passwordRef}
 							control={control}
 							errors={errors}
+							style="comfort"
 							rules={{
 								required: "Password is required",
 								minLength: 6,
@@ -205,7 +221,7 @@ const Page = () => {
 
 					{/* Submit */}
 					<TouchableOpacity
-						className={`w-full py-4 rounded-[15px] items-center justify-center mt-6 bg-primary-600`}
+						className={`w-full py-4 rounded-[15px] items-center justify-center bg-primary-600`}
 						onPress={handleSubmit(onSubmit)}
 						disabled={isSubmitting}
 					>
