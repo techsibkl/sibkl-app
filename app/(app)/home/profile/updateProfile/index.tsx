@@ -80,12 +80,13 @@ const UpdateProfilePage = () => {
 				SectionEnum.PERSONAL_INFORMATION,
 			);
 
+			const storedEmail =
+				typeof personalInfoData.email === "string"
+					? personalInfoData.email.trim()
+					: "";
 			reset({
 				...personalInfoData,
-				email:
-					(personalInfoData.email as string) ||
-					appUser?.email ||
-					"",
+				email: storedEmail || appUser?.email?.trim() || "",
 			} as ProfileFormData);
 		}
 	}, [currentPerson, reset]);
@@ -97,6 +98,7 @@ const UpdateProfilePage = () => {
 
 		const normalisedData: ProfileFormData = {
 			...data,
+			email: typeof data.email === "string" ? data.email.trim() : data.email,
 			phone: data.phone ? formatPhone(data.phone) : data.phone,
 			emergency_contact_phone: data.emergency_contact_phone
 				? formatPhone(data.emergency_contact_phone)
