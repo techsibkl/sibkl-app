@@ -93,6 +93,20 @@ export const validatePerson = (person: Partial<Person>) => {
 	return errors;
 };
 
+/**
+ * Email for the finish-profile form. A directory row matched only by phone
+ * can have no email, and that field is read-only, so the address the account
+ * was just created with has to stay. A stored email is left as-is.
+ */
+export function emailForClaimedProfile(
+	storedEmail: unknown,
+	accountEmail: unknown,
+): string {
+	const stored = typeof storedEmail === "string" ? storedEmail.trim() : "";
+	const account = typeof accountEmail === "string" ? accountEmail.trim() : "";
+	return stored || account;
+}
+
 // Validation specifically for complete profile (simplified set of fields)
 export const validateCompleteProfile = (person: Partial<Person>) => {
 	const errors: { [key: string]: string } = {};

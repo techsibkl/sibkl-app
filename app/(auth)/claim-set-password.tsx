@@ -101,12 +101,15 @@ const Page = () => {
 			}
 
 			await createUserWithEmailAndPassword(getAuth(), email, password);
+			// The finish screen reads this. Claiming a profile with no email
+			// can change the address here, so both paths must store the one
+			// Firebase actually created.
+			setPendingSignUp({
+				email,
+				password: "",
+				phone: pendingSignUp?.phone,
+			});
 			if (!hasPerson) {
-				setPendingSignUp({
-					email,
-					password: "",
-					phone: pendingSignUp?.phone,
-				});
 				router.replace("/(auth)/complete-profile");
 				return;
 			}
