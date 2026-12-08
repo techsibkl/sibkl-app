@@ -41,14 +41,14 @@ export const UNLOCK_FEATURES: FeatureItem[] = [
 		route: "/(app)/flows",
 	},
 	{
-		key: "leadersPage",
+		key: "resources",
 		Icon: GraduationCap,
-		title: "Leader's Page",
+		title: "Resources",
 		description:
 			"Browse and download cell notes, cell videos, worship videos, training notes, policies and more.",
 		color: "#F59E0B",
 		bgColor: "#FFFBEB",
-		route: "/(app)/leaders",
+		route: "/(app)/resources",
 	},
 	{
 		key: "events",

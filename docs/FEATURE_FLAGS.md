@@ -44,7 +44,7 @@ Defined on `FeatureFlags` in `types/SystemConfig.ts` and defaulted to `false` in
 |-----|------------------------|
 | `people` | People tab |
 | `guestFollowUp` | Follow-up tab (the whole tab, not only guest users) |
-| `leadersPage` | Leaders tab |
+| `resources` | Resources tab. `GET /system/config` also returns `leadersPage` with the same value so older builds still show the Leaders tab. This app reads `resources`, and still accepts a disk cache that only has `leadersPage`. |
 | `cells` | Cells tab and the Cells section on a person profile |
 | `cellFollowUp` | Cell assignment UI inside Follow-up |
 | `cellAttendance` | Cell QR scan, sessions, and the attendance tab actions |

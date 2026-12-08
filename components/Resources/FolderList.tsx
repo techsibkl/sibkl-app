@@ -52,7 +52,14 @@ const FolderList: React.FC<FolderListProps> = ({
 	return (
 		<FlashList
 			data={flatData}
-			keyExtractor={(item, index: number): string =>
+			ListEmptyComponent={
+				<View className="h-24 items-center justify-center px-12">
+					<Text className="text-gray-400 text-sm text-center">
+						No content available
+					</Text>
+				</View>
+			}
+			keyExtractor={(item, index) =>
 				typeof item === "string"
 					? `header-${item}-${index}`
 					: ((item.id ?? index.toString()) as string)
