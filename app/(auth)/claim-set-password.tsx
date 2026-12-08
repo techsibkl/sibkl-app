@@ -17,6 +17,7 @@ import { useForm } from "react-hook-form";
 import {
 	ActivityIndicator,
 	Alert,
+	Dimensions,
 	ImageSourcePropType,
 	Text,
 	TextInput,
@@ -31,6 +32,10 @@ type signUpFormData = {
 	email: string;
 	password: string;
 };
+
+// Screen height stays put when the keyboard resizes the window, so the form
+// can scroll instead of being clipped.
+const screenHeight = Dimensions.get("screen").height;
 const Page = () => {
 	const [showPassword, setShowPassword] = useState(false);
 	const passwordRef = useRef<TextInput>(null);
@@ -129,19 +134,24 @@ const Page = () => {
 		<KeyboardAwareScrollView
 			className="flex-1 bg-red-700"
 			enableOnAndroid={true}
-			extraScrollHeight={5}
+			extraScrollHeight={40}
 			keyboardShouldPersistTaps="handled"
 			contentContainerStyle={{
 				flexGrow: 1,
+				minHeight: screenHeight,
 			}}
 		>
+			<View
+				className="bg-red-700"
+				style={{ minHeight: screenHeight }}
+			>
 			<View className="items-center justify-center mt-16 py-[7rem]">
 				<PulsingLogo
 					source={SibklText as ImageSourcePropType}
 					className="h-18"
 				/>
 			</View>
-			<View className="bg-background py-10 px-6 rounded-t-[30px] h-full">
+			<View className="flex-1 bg-background py-10 px-6 rounded-t-[30px]">
 				<Text className="text-3xl font-bold text-gray-700 mb-2">
 					{hasPerson ? "Claim Account" : "Create Account"}
 				</Text>
@@ -246,6 +256,7 @@ const Page = () => {
 						</Text>
 					</View>
 				</View>
+			</View>
 			</View>
 		</KeyboardAwareScrollView>
 	);
