@@ -38,6 +38,9 @@ const PersonListItem = ({ person, selected, onPress }: PersonListItemProps) => (
 						</View>
 					) : null}
 				</View>
+				{person.email ? (
+					<Text className="text-xs text-gray-500 mt-0.5">{person.email}</Text>
+				) : null}
 				{person.phone ? (
 					<Text className="text-xs text-gray-500 mt-0.5">{person.phone}</Text>
 				) : null}

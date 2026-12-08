@@ -5,8 +5,10 @@ import NotesTab from "@/components/Flows/NotesTab";
 import SharedBody from "@/components/shared/SharedBody";
 import SkeletonPeopleRow from "@/components/shared/Skeleton/SkeletonPeopleRow";
 import { useSinglePersonQuery } from "@/hooks/People/usePeopleQuery";
+import { useAbility } from "@/hooks/useAbility";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { Person } from "@/services/Person/person.type";
+import { useAuthStore } from "@/stores/authStore";
 import { displayDateAsStr, formatPhone } from "@/utils/helper";
 import { getInitials } from "@/utils/helper_profile";
 import { Ionicons } from "@expo/vector-icons";
@@ -35,6 +37,13 @@ const ProfileScreen = () => {
 		error,
 		isError,
 	} = useSinglePersonQuery(Number(id));
+	const { can } = useAbility();
+	const sessionUser = useAuthStore((state) => state.user);
+	const canSeeAddress =
+		(person != null &&
+			(sessionUser?.people_id === person.id ||
+				sessionUser?.person?.id === person.id)) ||
+		can("read", "PeopleHomeAddress");
 
 	const tabs = [
 		"Info",
@@ -88,6 +97,7 @@ const ProfileScreen = () => {
 						</View>
 					</View>
 
+					{canSeeAddress ? (
 					<View className="flex-row items-center py-3 border-b border-gray-100">
 						<MapPin
 							size={20}
@@ -103,6 +113,7 @@ const ProfileScreen = () => {
 							</Text>
 						</View>
 					</View>
+					) : null}
 
 					<View className="flex-row items-center py-3 border-b border-gray-100">
 						<Calendar

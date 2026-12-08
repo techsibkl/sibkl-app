@@ -1,17 +1,16 @@
 import SharedBody from "@/components/shared/SharedBody";
 import { Colors } from "@/constants/Colors";
 import {
-	sendOTP,
+	sendEmailOTP,
+	sendPhoneOTP,
 	sendSmsOTP,
 	verifyOTP,
+	verifyPhoneOTP,
 	verifySmsOTP,
 } from "@/services/OTP/otp.service";
+import { useSuggestUnclaimedMutation } from "@/hooks/People/useSuggestUnclaimedMutation";
 import { useClaimStore } from "@/stores/claimStore";
 import { useSignUpStore } from "@/stores/signUpStore";
-import {
-	createUserWithEmailAndPassword,
-	getAuth,
-} from "@react-native-firebase/auth";
 import { useRouter } from "expo-router";
 import { Mail, MessageSquare } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
@@ -29,13 +28,18 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view
 const Page = () => {
 	const router = useRouter();
 	const claimStore = useClaimStore();
-	const { pendingSignUp } = useSignUpStore();
-	// Derive channel first so timer constants can reference it.
-	// Require a selectedProfile — without one the SMS path has no person_id
-	// to look up, so a stale verificationChannel="sms" (e.g. from an abandoned
-	// claim) must not bleed into the new-account email-OTP flow.
-	const isSmsChannel =
-		claimStore.verificationChannel === "sms" && !!claimStore.selectedProfile;
+	const { pendingSignUp, setPendingSignUp } = useSignUpStore();
+	const suggestUnclaimed = useSuggestUnclaimedMutation();
+	// A selected profile is the older claim screen. Registration by phone has
+	// no profile yet: the number lives on pendingSignUp.
+	const isLegacySms =
+		claimStore.verificationChannel === "sms" &&
+		!!claimStore.selectedProfile;
+	const isPhoneRegistration =
+		claimStore.verificationChannel === "sms" &&
+		!claimStore.selectedProfile &&
+		!!pendingSignUp?.phone?.trim();
+	const isSmsChannel = isLegacySms || isPhoneRegistration;
 
 	// SMS uses a longer initial cooldown (60 s) to match the backend enforced delay.
 	const INITIAL_TIMER = isSmsChannel ? 60 : 30;
@@ -50,6 +54,7 @@ const Page = () => {
 	const [resendCount, setResendCount] = useState(0);
 
 	const inputRefs = useRef<(TextInput | null)[]>([]);
+	const verifyInFlight = useRef(false);
 
 	// Resend timer countdown
 	useEffect(() => {
@@ -108,14 +113,67 @@ const Page = () => {
 			Alert.alert("Invalid OTP", "Please enter a 6-digit code");
 			return;
 		}
+		if (verifyInFlight.current) return;
+		verifyInFlight.current = true;
 		setIsLoading(true);
 
 		try {
 			const personId = claimStore.selectedProfile?.id ?? null;
 
-			if (isSmsChannel) {
+			if (isPhoneRegistration) {
+				const phone = pendingSignUp?.phone?.trim() ?? "";
+				const emailToken = claimStore.claimToken ?? "";
+				const result = await verifyPhoneOTP(phone, otpString, emailToken);
+				if (!result.success) {
+					verifyInFlight.current = false;
+					Alert.alert(
+						"Invalid OTP",
+						result.message ||
+							"The code you entered is incorrect or has expired. Please try again.",
+					);
+					setOtp(["", "", "", "", "", ""]);
+					inputRefs.current[0]?.focus();
+					return;
+				}
+
+				const claimToken =
+					typeof result.data?.claim_token === "string"
+						? result.data.claim_token
+						: "";
+				if (!claimToken) {
+					verifyInFlight.current = false;
+					Alert.alert(
+						"Error",
+						"Your phone was verified, but we couldn't start a profile lookup. Please try again.",
+					);
+					return;
+				}
+
+				const verifiedEmail =
+					result.data?.email?.trim() || pendingSignUp?.email || "";
+				setPendingSignUp({
+					email: verifiedEmail,
+					password: "",
+					phone,
+				});
+				claimStore.setClaimSession(claimToken, null, "sms");
+				try {
+					const suggestions =
+						await suggestUnclaimed.mutateAsync(claimToken);
+					claimStore.setClaimSession(claimToken, suggestions, "sms");
+					router.replace(
+						suggestions.length === 0
+							? "/(auth)/claim-set-password"
+							: "/(auth)/suggest-profile",
+					);
+				} catch {
+					claimStore.setClaimSession(claimToken, null, "sms");
+					router.replace("/(auth)/suggest-profile");
+				}
+			} else if (isLegacySms) {
 				// ── SMS OTP path (Twilio Verify) ──────────────────────────
 				if (!personId) {
+					verifyInFlight.current = false;
 					Alert.alert(
 						"Error",
 						"No profile selected. Please go back and try again.",
@@ -124,9 +182,11 @@ const Page = () => {
 				}
 				const result = await verifySmsOTP(personId, otpString);
 				if (!result.success) {
+					verifyInFlight.current = false;
 					Alert.alert(
 						"Invalid OTP",
-						"The code you entered is incorrect or has expired. Please try again.",
+						result.message ||
+							"The code you entered is incorrect or has expired. Please try again.",
 					);
 					setOtp(["", "", "", "", "", ""]);
 					inputRefs.current[0]?.focus();
@@ -140,45 +200,53 @@ const Page = () => {
 					`/(auth)/claim-set-password?full_email=${encodeURIComponent(resEmail)}&id=${personId}`,
 				);
 			} else {
-				// ── Email OTP path (existing flow) ─────────────────────────
+				// Email OTP. A selected profile is the legacy claim screen.
+				// Registration has no profile yet: store the claim token, then suggest.
 				const email = pendingSignUp?.email || null;
 				const result = await verifyOTP(personId, email, otpString);
 
 				if (!result.success) {
+					verifyInFlight.current = false;
 					Alert.alert(
 						"Invalid OTP",
-						"The code you entered is incorrect. Please try again.",
+						result.message ||
+							"The code you entered is incorrect. Please try again.",
 					);
 					setOtp(["", "", "", "", "", ""]);
 					inputRefs.current[0]?.focus();
 					return;
 				}
 
-				const resEmail = result.data?.email.trim() ?? "";
+				const resEmail =
+					result.data?.email?.trim() || pendingSignUp?.email || "";
 
 				if (claimStore.selectedProfile) {
 					router.push(
 						`/(auth)/claim-set-password?full_email=${encodeURIComponent(resEmail)}&id=${claimStore.selectedProfile.id}`,
 					);
-				} else {
-					// No claimed profile, proceed to complete profile
-					await createUserWithEmailAndPassword(
-						getAuth(),
-						resEmail,
-						pendingSignUp?.password!,
-					);
-					router.push("/(auth)/complete-profile");
+					return;
 				}
+
+				const claimToken =
+					typeof result.data?.claim_token === "string"
+						? result.data.claim_token
+						: "";
+				if (!claimToken || !resEmail) {
+					verifyInFlight.current = false;
+					Alert.alert(
+						"Error",
+						"Your email was verified, but we couldn't start a profile lookup. Please try again.",
+					);
+					return;
+				}
+
+				setPendingSignUp({ email: resEmail, password: "" });
+				claimStore.setClaimSession(claimToken, null, "email");
+				router.replace("/(auth)/verify-phone");
 			}
-		} catch (error: any) {
-			if (error.code == "auth/email-already-in-use") {
-				Alert.alert(
-					"Email Already In Use",
-					"The email is already in use by another account. Try logging in instead.",
-				);
-			} else {
-				Alert.alert("Error", "Failed to verify OTP. Please try again.");
-			}
+		} catch {
+			verifyInFlight.current = false;
+			Alert.alert("Error", "Failed to verify OTP. Please try again.");
 		} finally {
 			setIsLoading(false);
 		}
@@ -191,7 +259,29 @@ const Page = () => {
 			setResendTimer(INITIAL_TIMER);
 			setCanResend(false);
 
-			if (isSmsChannel && claimStore.selectedProfile) {
+			if (isPhoneRegistration) {
+				const phone = pendingSignUp?.phone?.trim();
+				if (!phone) {
+					setResendTimer(0);
+					setCanResend(true);
+					return;
+				}
+				const result = await sendPhoneOTP(phone, claimStore.claimToken ?? "");
+				if (!result?.success) {
+					Alert.alert(
+						"Too Many Requests",
+						result?.message ??
+							"Please wait before requesting another code.",
+					);
+					setResendTimer(0);
+					setCanResend(true);
+					return;
+				}
+				Alert.alert(
+					"OTP Sent",
+					"A new verification code has been sent via SMS.",
+				);
+			} else if (isLegacySms && claimStore.selectedProfile) {
 				const result = await sendSmsOTP(claimStore.selectedProfile.id);
 				if (!result?.success) {
 					// Backend rate-limit rejection — surface the message directly
@@ -209,7 +299,7 @@ const Page = () => {
 					"A new verification code has been sent via SMS.",
 				);
 			} else if (claimStore.selectedProfile) {
-				await sendOTP(claimStore.selectedProfile.id, null);
+				await sendEmailOTP(claimStore.selectedProfile.id, null);
 				Alert.alert(
 					"OTP Sent",
 					"A new verification code has been sent to your email.",
@@ -221,7 +311,7 @@ const Page = () => {
 					);
 					return;
 				}
-				await sendOTP(null, pendingSignUp.email);
+				await sendEmailOTP(null, pendingSignUp.email);
 				Alert.alert(
 					"OTP Sent",
 					"A new verification code has been sent to your email.",
@@ -238,9 +328,11 @@ const Page = () => {
 	const otpString = otp.join("");
 
 	/** Masked identifier shown under the title */
-	const maskedTarget = isSmsChannel
-		? claimStore.selectedProfile?.phone
-		: (claimStore.selectedProfile?.email ?? pendingSignUp?.email);
+	const maskedTarget = isPhoneRegistration
+		? pendingSignUp?.phone
+		: isLegacySms
+			? claimStore.selectedProfile?.phone
+			: (claimStore.selectedProfile?.email ?? pendingSignUp?.email);
 
 	return (
 		<KeyboardAwareScrollView

@@ -1,5 +1,5 @@
-import ResourceThumbnail from "@/components/Leaders/ResourceThumbnail";
-import ViewResourceDialog from "@/components/Leaders/ViewResourceDialog";
+import ResourceThumbnail from "@/components/Resources/ResourceThumbnail";
+import ViewResourceDialog from "@/components/Resources/ViewResourceDialog";
 import SharedBody from "@/components/shared/SharedBody";
 import SharedModal from "@/components/shared/SharedModal";
 import { SharedSearchBar } from "@/components/shared/SharedSearchBar";
@@ -8,12 +8,7 @@ import { MediaResource } from "@/services/Resource/resource.type";
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
-import {
-	ActivityIndicator,
-	Text,
-	TouchableOpacity,
-	View,
-} from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
 const CategoryResources = () => {
 	const { category } = useLocalSearchParams<{ category: string }>();

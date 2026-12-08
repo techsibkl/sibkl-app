@@ -1,8 +1,19 @@
 import SharedHeader from "@/components/shared/SharedHeader";
 import { useAuthStore } from "@/stores/authStore";
+import { useClaimStore } from "@/stores/claimStore";
 import { Stack } from "expo-router";
 import React from "react";
 import { Alert } from "react-native";
+
+function VerifyOtpHeader() {
+	const channel = useClaimStore((state) => state.verificationChannel);
+	return (
+		<SharedHeader
+			title={channel === "sms" ? "Verify Phone" : "Verify Email"}
+			isPop
+		/>
+	);
+}
 
 export default function AuthLayout() {
 	const { signOut } = useAuthStore();
@@ -13,6 +24,15 @@ export default function AuthLayout() {
 			<Stack.Screen name="sign-in" />
 			<Stack.Screen name="sign-up" />
 			<Stack.Screen name="new-account" />
+			<Stack.Screen
+				name="suggest-profile"
+				options={{
+					headerShown: true,
+					header() {
+						return <SharedHeader title="Find Your Profile" isPop />;
+					},
+				}}
+			/>
 			<Stack.Screen name="claim-set-password" />
 			<Stack.Screen
 				name="complete-profile"
@@ -66,9 +86,7 @@ export default function AuthLayout() {
 				name="verify-otp"
 				options={{
 					headerShown: true,
-					header() {
-						return <SharedHeader title="Verify Email" isPop />;
-					},
+					header: () => <VerifyOtpHeader />,
 				}}
 			/>
 		</Stack>

@@ -20,7 +20,8 @@ type ViewResourceDialogProps = {
 const ViewResourceDialog = ({ resource }: ViewResourceDialogProps) => {
 	const vimeoEmbedUrl = toVimeoEmbedUrl(resource.vimeo_link);
 	const [isWatching, setIsWatching] = useState(false);
-	const canShare = resource.shareable !== false && Number(resource.shareable) !== 0;
+	const canShare =
+		resource.shareable !== false && Number(resource.shareable) !== 0;
 
 	const handleItemPress = async (url: string) => {
 		try {
@@ -30,7 +31,14 @@ const ViewResourceDialog = ({ resource }: ViewResourceDialogProps) => {
 		}
 	};
 
+	const hasShareTarget = !!(
+		resource.drive_view_link ||
+		resource.vimeo_link ||
+		resource.youtube_link
+	);
+
 	const handleShare = async () => {
+		if (!canShare) return;
 		const share_url =
 			resource.drive_view_link ||
 			resource.vimeo_link ||
@@ -89,13 +97,11 @@ const ViewResourceDialog = ({ resource }: ViewResourceDialogProps) => {
 					</Text>
 				</View>
 
-				{(resource.drive_view_link ||
-					resource.youtube_link ||
-					resource.vimeo_link) && (
+				{hasShareTarget && (
 					<View className="flex-row border-t mt-2 border-border">
 						{vimeoEmbedUrl ? (
 							<TouchableOpacity
-								className={`flex-1 py-6 items-center justify-center${canShare ? " border-r border-border" : ""}`}
+								className={`flex-1 py-6 items-center justify-center ${canShare ? "border-r border-border" : ""}`}
 								onPress={() => setIsWatching(true)}
 							>
 								<View className="flex-row items-center gap-2">
@@ -109,7 +115,7 @@ const ViewResourceDialog = ({ resource }: ViewResourceDialogProps) => {
 							(resource.drive_view_link ||
 								resource.youtube_link) && (
 								<TouchableOpacity
-									className={`flex-1 py-6 items-center justify-center${canShare ? " border-r border-border" : ""}`}
+									className={`flex-1 py-6 items-center justify-center ${canShare ? "border-r border-border" : ""}`}
 									onPress={() =>
 										handleItemPress(
 											resource.drive_view_link ??

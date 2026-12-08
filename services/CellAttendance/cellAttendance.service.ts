@@ -177,26 +177,6 @@ export const fetchCellAttendanceStats = async (
 	}));
 };
 
-export const fetchPersonCellAttendanceStats = async (
-	cellId: number,
-	peopleId: number,
-): Promise<CellAttendanceStat> => {
-	const response = await secureFetch(
-		apiEndpoints.cells.getAttendanceStatsByPerson(cellId, peopleId),
-	);
-	const json: ReturnVal = await response.json();
-	if (!json.success) throw json;
-	const item = json.data as CellAttendanceStat;
-	return {
-		cell_id: Number(item.cell_id),
-		people_id: Number(item.people_id),
-		full_legal_name: item.full_legal_name ?? "",
-		sessions_attended: Number(item.sessions_attended ?? 0),
-		total_sessions: Number(item.total_sessions ?? 0),
-		attendance_rate: Number(item.attendance_rate ?? 0),
-	};
-};
-
 export const fetchPersonSessionAttendance = async (
 	cellId: number,
 	sessions: CellSession[],

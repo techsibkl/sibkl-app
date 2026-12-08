@@ -24,7 +24,7 @@ export const apiEndpoints = {
 		getScopedMasked: _endpoint("people/scoped-masked"),
 		getPaginated: _endpoint("people/paginated"),
 		getById: (id: number | string) => _endpoint(`people/${id}`),
-		geteWithNoUid: _endpoint(`people/with-no-uid`),
+		suggestUnclaimed: _endpoint("people/suggest-unclaimed"),
 		update: (id: number | string) => _endpoint(`people/update/${id}`),
 	},
 	peopleFlows: {
@@ -114,6 +114,8 @@ export const apiEndpoints = {
 		getPersonOfUid: _endpoint("users/get-person-of-uid"),
 		updateDeviceToken: _endpoint("users/update-device-token"),
 		deleteAccount: _endpoint("users/delete-account"),
+		privacyConsent: _endpoint("users/privacy-consent"),
+		privacyConsentWithdraw: _endpoint("users/privacy-consent/withdraw"),
 	},
 	templates: {
 		create: _endpoint("templates/create"),
