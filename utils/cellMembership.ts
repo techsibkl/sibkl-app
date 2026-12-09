@@ -20,6 +20,48 @@ export function isSamePeopleId(left: unknown, right: unknown): boolean {
 	return a != null && a === b;
 }
 
+function includesCellId(
+	ids: Array<number | string> | null | undefined,
+	cellId: number,
+): boolean {
+	return (ids ?? []).some((id) => toPeopleId(id) === cellId);
+}
+
+/**
+ * Cell leaders and cores come from the person id lists. Zone leaders are
+ * stored on those lists and on the cell (`zone_leader_1` / `zone_leader_2`).
+ * Either source is enough. String and numeric ids match.
+ */
+export function canLeadCellSession(options: {
+	cellId: number;
+	person?: {
+		id?: number | string | null;
+		leader_of_cell_ids?: Array<number | string> | null;
+		core_of_cell_ids?: Array<number | string> | null;
+		zone_leader_of_cell_ids?: Array<number | string> | null;
+	} | null;
+	cell?: {
+		zone_leader_1?: number | string | null;
+		zone_leader_2?: number | string | null;
+	} | null;
+}): boolean {
+	const { cellId, person, cell } = options;
+	if (!Number.isFinite(cellId)) return false;
+	if (
+		includesCellId(person?.leader_of_cell_ids, cellId) ||
+		includesCellId(person?.core_of_cell_ids, cellId) ||
+		includesCellId(person?.zone_leader_of_cell_ids, cellId)
+	) {
+		return true;
+	}
+	const personId = toPeopleId(person?.id);
+	if (personId == null) return false;
+	return (
+		toPeopleId(cell?.zone_leader_1) === personId ||
+		toPeopleId(cell?.zone_leader_2) === personId
+	);
+}
+
 const BLOCKED = new Set(["REMOVED", "REJECTED", "PENDING"]);
 
 const normalize = (value?: string | null) =>
