@@ -1,4 +1,5 @@
 import SharedBody from "@/components/shared/SharedBody";
+import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
 import {
 	useCloseCellSessionMutation,
 	useToggleMemberCheckInMutation,
@@ -11,6 +12,7 @@ import {
 } from "@/services/CellAttendance/cellAttendance.type";
 import { useAuthStore } from "@/stores/authStore";
 import {
+	canLeadCellSession,
 	cellAttendanceErrorMessage,
 	toPeopleId,
 } from "@/utils/cellMembership";
@@ -147,6 +149,7 @@ export default function SessionDetailScreen() {
 	const numericSessionId = Number(sessionId);
 	const { ability, user } = useAuthStore();
 	const { data: person } = useSinglePersonQuery(user?.person?.id ?? -1);
+	const { data: cell } = useSingleCellQuery(numericCellId);
 
 	const qrRef = useRef<any>(null);
 	const [sharing, setSharing] = useState(false);
@@ -191,15 +194,14 @@ export default function SessionDetailScreen() {
 	const isLive = Boolean(session) && !isClosed && isToday;
 	const canCheckIn = !isClosed && !isFuture;
 	const membershipPerson = person ?? user?.person;
-	const isLeaderOrCoreOfCell = [
-		...(membershipPerson?.leader_of_cell_ids ?? []),
-		...(membershipPerson?.core_of_cell_ids ?? []),
-	]
-		.map(Number)
-		.includes(numericCellId);
+	const canLeadSession = canLeadCellSession({
+		cellId: numericCellId,
+		person: membershipPerson,
+		cell,
+	});
 	const canCloseSession =
 		!isClosed &&
-		(ability.can("manage", "CellSession") || isLeaderOrCoreOfCell);
+		(ability.can("manage", "CellSession") || canLeadSession);
 
 	const attendanceRate =
 		session && session.total_members > 0

@@ -6,6 +6,7 @@ import { useCellSessionsQuery } from "@/hooks/CellAttendance/useCellAttendanceQu
 import { useSinglePersonQuery } from "@/hooks/People/usePeopleQuery";
 import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
 import { useAuthStore } from "@/stores/authStore";
+import { canLeadCellSession } from "@/utils/cellMembership";
 import {
 	BottomSheetModal,
 	BottomSheetModalProvider,
@@ -71,15 +72,6 @@ export default function SessionsScreen() {
 	const createSessionSheetModalRef = useRef<BottomSheetModal>(null);
 	const [refreshing, setRefreshing] = useState(false);
 	const membershipPerson = person ?? user?.person;
-	const isLeaderOrCoreOfCell = [
-		...(membershipPerson?.leader_of_cell_ids ?? []),
-		...(membershipPerson?.core_of_cell_ids ?? []),
-	]
-		.map(Number)
-		.includes(cellId);
-	const canCreateSession =
-		ability.can("manage", "CellSession") ||
-		(isLeaderOrCoreOfCell && ability.can("create", "CellSession"));
 
 	const {
 		data: sessions,
@@ -89,6 +81,14 @@ export default function SessionsScreen() {
 	} = useCellSessionsQuery(cellId);
 
 	const { data: cellData } = useSingleCellQuery(cellId);
+	const canLeadSession = canLeadCellSession({
+		cellId,
+		person: membershipPerson,
+		cell: cellData,
+	});
+	const canCreateSession =
+		ability.can("manage", "CellSession") ||
+		(canLeadSession && ability.can("create", "CellSession"));
 
 	const handleRefresh = async () => {
 		setRefreshing(true);
