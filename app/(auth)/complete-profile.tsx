@@ -11,6 +11,7 @@ import { useSignUpStore } from "@/stores/signUpStore";
 import { SectionEnum } from "@/types/TableField.type";
 import { formatPhone } from "@/utils/helper";
 import {
+	emailForClaimedProfile,
 	getAgeGroup,
 	getInitials,
 	validateCompleteProfile,
@@ -109,9 +110,15 @@ const Page = () => {
 				}
 				return acc;
 			}, {} as ProfileFormData);
-			reset(profileData);
+			reset({
+				...profileData,
+				email: emailForClaimedProfile(
+					selectedPerson.email,
+					profileEmail,
+				),
+			});
 		}
-	}, [selectedPerson, reset]);
+	}, [selectedPerson, profileEmail, reset]);
 
 	useEffect(() => {
 		if (!selectedPerson && profileEmail && !getValues("email")) {
