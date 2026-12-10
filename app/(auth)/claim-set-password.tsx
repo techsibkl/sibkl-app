@@ -27,6 +27,7 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import SibklText from "../../assets/images/sibkl-text-white.png";
 import { inputPaddingComfort } from "@/constants/const_styles";
+import { emailForClaimedProfile } from "@/utils/helper_profile";
 
 type signUpFormData = {
 	email: string;
@@ -42,10 +43,15 @@ const Page = () => {
 
 	const router = useRouter();
 	const qc = useQueryClient();
-	const { id } = useLocalSearchParams();
+	const { id, full_email } = useLocalSearchParams();
 	const { selectedProfile, claimToken } = useClaimStore();
 	const { pendingSignUp, setPendingSignUp } = useSignUpStore();
-	const verifiedEmail = pendingSignUp?.email?.trim() ?? "";
+	const routeEmail = Array.isArray(full_email) ? full_email[0] : full_email;
+	const claimEmail = emailForClaimedProfile(
+		selectedProfile?.email,
+		pendingSignUp?.email?.trim() ||
+			(typeof routeEmail === "string" ? routeEmail.trim() : ""),
+	);
 	const personId = Number(Array.isArray(id) ? id[0] : id);
 	const hasPerson = Number.isInteger(personId) && personId > 0;
 
@@ -58,7 +64,7 @@ const Page = () => {
 		handleSubmit,
 		formState: { errors, isSubmitting },
 	} = useForm<signUpFormData>({
-		defaultValues: { email: verifiedEmail, password: "" },
+		defaultValues: { email: claimEmail, password: "" },
 	});
 
 	const createUserAndGoToCompleteProfile = async (personId: number) => {
@@ -101,12 +107,15 @@ const Page = () => {
 			}
 
 			await createUserWithEmailAndPassword(getAuth(), email, password);
+			// The finish screen reads this. Claiming a profile with no email
+			// can change the address here, so both paths must store the one
+			// Firebase actually created.
+			setPendingSignUp({
+				email,
+				password: "",
+				phone: pendingSignUp?.phone,
+			});
 			if (!hasPerson) {
-				setPendingSignUp({
-					email,
-					password: "",
-					phone: pendingSignUp?.phone,
-				});
 				router.replace("/(auth)/complete-profile");
 				return;
 			}
