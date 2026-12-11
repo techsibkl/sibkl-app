@@ -9,13 +9,13 @@ alwaysApply: false
 ## Route Groups
 
 - `(auth)/` — sign-in, sign-up, OTP, complete-profile, splash
-- `(app)/` — main tabs defined in `app/(app)/_layout.tsx` (Home, Cells, People, Follow-up, Leaders, Settings)
+- `(app)/` — main tabs defined in `app/(app)/_layout.tsx` (Home, Cells, People, Follow-up, Resources, Settings)
 - Hidden tab routes use `href: null` (announcements, notifications, profile)
 
 ## Auth Routing
 
 Root `app/_layout.tsx` owns auth redirects — do not duplicate redirect logic in individual screens:
-splash → guest home | sign-in | complete-profile | app home
+splash → guest home | sign-in | privacy consent (`docs/PRIVACY_CONSENT.md`) | complete-profile | app home
 
 ## Screen Guidelines
 

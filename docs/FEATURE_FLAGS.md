@@ -2,7 +2,7 @@
 
 How the app decides whether a tab or feature is visible. Two layers exist. Only the runtime layer currently hides product features.
 
-**Last updated:** 2026-11-13
+**Last updated:** 2026-12-11
 
 ---
 
@@ -44,7 +44,7 @@ Defined on `FeatureFlags` in `types/SystemConfig.ts` and defaulted to `false` in
 |-----|------------------------|
 | `people` | People tab |
 | `guestFollowUp` | Follow-up tab (the whole tab, not only guest users) |
-| `resources` | Resources tab. `GET /system/config` also returns `leadersPage` with the same value so older builds still show the Leaders tab. This app reads `resources`, and still accepts a disk cache that only has `leadersPage`. |
+| `resources` | Resources tab. The client key is `resources`. `canonicalFeatureFlags` in `stores/systemStore.ts` still accepts a legacy `leadersPage` boolean so an old disk cache can show the tab. |
 | `cells` | Cells tab and the Cells section on a person profile |
 | `cellFollowUp` | Cell assignment UI inside Follow-up |
 | `cellAttendance` | Cell QR scan, sessions, and the attendance tab actions |
@@ -59,6 +59,14 @@ Home and Settings are always in the tab bar.
 1. **API wins.** A successful `fetchSystemConfig()` replaces in-memory flags and writes `system_feature_flags.json` under the app document directory.
 2. **Disk is a fallback.** On cold start, `hydratePersistedFlags()` restores the last successful payload so the tab bar can render before the network returns. A failed fetch keeps those flags. It does not reset them to `false`.
 3. **First install.** No disk file yet, so every flag stays `false` until the first successful fetch.
+
+`canonicalFeatureFlags` runs on both the network payload and the disk file. For the Resources tab:
+
+- `leadersPage` absent: an explicit boolean `resources` is used.
+- `leadersPage` present and `resources` absent: `leadersPage` is used.
+- Both present: `leadersPage: true` sets `resources` to true, including when the payload's `resources` is `false`. `leadersPage: false` leaves an explicit `resources` value in place.
+
+That last case is how a cache written by an older client, which stored `resources: false` next to `leadersPage: true`, still resolves the Resources flag to true. The launch gate still applies on top of that flag.
 
 Call sites:
 
@@ -102,7 +110,7 @@ Pull-to-refresh on the launch screen calls `fetchSystemConfig()`, then `activate
 | Trigger | Behavior |
 |---------|----------|
 | App start | `fetchSystemConfig()` |
-| Foreground FCM with `data.type === "system_config_updated"` | Refetch immediately |
+| Foreground FCM with `data.type === "system_config_updated"` | Refetch after a random 0–5s delay so devices subscribed to the topic do not all call `GET /system/config` in the same second |
 | App returns to foreground | Refetch if the last fetch was more than 5 minutes ago |
 | Background FCM | Logged only. The foreground `AppState` listener is the catch-up |
 

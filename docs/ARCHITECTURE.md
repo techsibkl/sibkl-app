@@ -6,7 +6,7 @@ Status labels: **Implemented**, **Partially implemented**, **Referenced only**, 
 
 ## 1. Application overview
 
-`sibkl-app` is an Expo app for people, cells, events, follow-up flows, leader resources, announcements, notifications, and settings. Staff event administration (`eventsAdmin`) is not called from this app.
+`sibkl-app` is an Expo app for people, cells, events, follow-up flows, resources, announcements, notifications, and settings. Staff event administration (`eventsAdmin`) is not called from this app.
 
 Package version is `3.0.0`. `package.json` `main` is `expo-router/entry`.
 
@@ -67,7 +67,7 @@ flowchart LR
 2. `app/_layout.tsx` `RootLayoutNav` calls `authStore.init()` on mount.
 3. `init` subscribes to `onAuthStateChanged` and runs `handleAuthStateChange` in `hooks/Auth/useAuthHandler.ts`.
 4. That hook GETs `users/get-person-of-uid`, stores the person, builds `defineAbilityFor(person)`, and calls `useSystemStore.getState().fetchSystemConfig()`.
-5. Routing in `RootLayoutNav`: not loaded goes to `/(auth)/splash`; `isGuest` goes to `/(app)/home`; no Firebase user goes to `/(auth)/sign-in`; no `people_id` goes to `/(auth)/complete-profile`; otherwise `/(app)/home`.
+5. Routing in `RootLayoutNav`: not loaded goes to `/(auth)/splash`; `isGuest` goes to `/(app)/home`; no Firebase user goes to `/(auth)/sign-in`. A Firebase user with `privacyConsent === "unknown"` stays on splash while `loadPrivacyConsent()` GETs `users/privacy-consent`. Any other value than `"accepted"` goes to `/(auth)/privacy-consent`. Then no `people_id` goes to `/(auth)/complete-profile`; otherwise `/(app)/home`. See `docs/PRIVACY_CONSENT.md`.
 6. When `firebaseUser` is set, `registerAndGetToken` obtains an FCM token and `updateDeviceToken` PUTs `users/update-device-token`.
 
 ```mermaid
@@ -82,18 +82,20 @@ sequenceDiagram
   FB-->>Auth: current user or null
   Auth->>API: GET /users/get-person-of-uid
   API-->>Auth: person
-  Layout->>Layout: replace route from people_id
+  Layout->>API: GET /users/privacy-consent
+  API-->>Layout: accepted or required
+  Layout->>Layout: replace route from consent and people_id
 ```
 
 ## 6. Navigation architecture
 
-`app/(auth)/_layout.tsx` is a Stack: `splash`, `sign-in`, `sign-up`, `new-account`, `suggest-profile`, `selected-account`, `verify-otp`, `claim-set-password`, `complete-profile`, `forgot-password`. `suggest-profile` is the screen after email verification. `selected-account` is still registered. No screen navigates to it.
+`app/(auth)/_layout.tsx` is a Stack: `splash`, `sign-in`, `sign-up`, `new-account`, `suggest-profile`, `selected-account`, `verify-otp`, `verify-phone`, `claim-set-password`, `complete-profile`, `privacy-consent`, `forgot-password`. Email verification opens `verify-phone` before suggestions. `new-account` and `selected-account` are still registered. No screen navigates to either. `privacy-consent` and `verify-phone` are file routes and are not given their own `Stack.Screen` options, so they keep `headerShown: false`.
 
-`app/(app)/_layout.tsx` is expo-router `Tabs`. Visible tabs are gated by `useFeatureFlag` except Home and Settings: `home`, `cells`, `events` (hidden for guests), `people`, `flows` (title Follow-up, flag `guestFollowUp`), `leaders` (`leadersPage`), `settings`. Tabs with `href: null`: `announcements`, `notifications`, `profile`.
+`app/(app)/_layout.tsx` is expo-router `Tabs`. Visible tabs are gated by `useFeatureFlag` except Home and Settings: `home`, `cells`, `events` (hidden for guests), `people`, `flows` (title Follow-up, flag `guestFollowUp`), `resources` (`resources`), `settings`. Tabs with `href: null`: `announcements`, `notifications`, `profile`.
 
 ## 7. Screen and component organization
 
-Screens are the files under `app/(app)/` and `app/(auth)/`. Shared UI is under `components/` (`Cells`, `Events`, `Leaders`, `Flows`, `Auth`, `shared`). Feature services are under `services/` and are called from `hooks/`.
+Screens are the files under `app/(app)/` and `app/(auth)/`. Shared UI is under `components/` (`Cells`, `Events`, `Resources`, `Flows`, `Auth`, `Privacy`, `shared`). Feature services are under `services/` and are called from `hooks/`.
 
 | Area | Screens |
 | --- | --- |
@@ -101,12 +103,12 @@ Screens are the files under `app/(app)/` and `app/(auth)/`. Shared UI is under `
 | Cells | `cells/index.tsx`, `cells/profile/[id].tsx`, `cells/sessions/`, `cells/qrScan.tsx`, `cells/scanner.tsx` |
 | Events | `events/index.tsx`, `events/[eventId]/`, `events/qrScan.tsx`, `events/scanner.tsx` |
 | People and flows | `people/index.tsx`, `flows/index.tsx`, `profile/[id].tsx` |
-| Leaders | `leaders/index.tsx`, `leaders/[category].tsx` |
-| Settings | `settings/index.tsx`, change password, change email, delete account, FAQ |
+| Resources | `resources/index.tsx`, `resources/[category].tsx` |
+| Settings | `settings/index.tsx`, change password, change email, privacy notice, delete account, FAQ |
 
 ## 8. Feature architecture
 
-Runtime flags come from `GET /system/config`. `hooks/useFeatureFlag.ts` requires the server flag and the launch window. Keys in `types/SystemConfig.ts`: `people`, `guestFollowUp`, `leadersPage`, `cells`, `cellFollowUp`, `cellAttendance`, `events`.
+Runtime flags come from `GET /system/config`. `hooks/useFeatureFlag.ts` requires the server flag and the launch window. Keys in `types/SystemConfig.ts`: `people`, `guestFollowUp`, `resources`, `cells`, `cellFollowUp`, `cellAttendance`, `events`. `canonicalFeatureFlags` in `stores/systemStore.ts` still reads a legacy `leadersPage` boolean. See `docs/FEATURE_FLAGS.md`.
 
 `config/featureFlags.ts` exports `binaryFeatureFlags.isPilotBuild`, which is true when `extra.PILOT_BUILD` is `false` or `"false"`. The `cells`, `cellAttendance`, and `cellFollowUp` binary keys in that file are commented out. No UI import of `binaryFeatureFlags` was found. **Referenced only** for those commented keys.
 
@@ -116,7 +118,7 @@ Runtime flags come from `GET /system/config`. `hooks/useFeatureFlag.ts` requires
 
 | Store | File | Holds |
 | --- | --- | --- |
-| `useAuthStore` | `stores/authStore.ts` | Firebase user, app user, guest flag, CASL ability, `personRevision` |
+| `useAuthStore` | `stores/authStore.ts` | Firebase user, app user, guest flag, CASL ability, `personRevision`, `privacyConsent` (`unknown` \| `accepted` \| `required`) |
 | `useSystemStore` | `stores/systemStore.ts` | Feature flags, launch versions, app status |
 | `useClaimStore` | `stores/claimStore.ts` | Selected profile, verification channel, `claimToken`, suggestion list. Memory only |
 | Sign-up pending | `stores/signUpStore.ts` | Email and password in memory until Firebase signup |
@@ -132,10 +134,11 @@ Auth, claim, and sign-up Zustand state is memory-only. It is not written to disk
 | Sign-in | `authStore.signIn` calls `signInWithEmailAndPassword`, then `handleAuthStateChange`. Screen `app/(auth)/sign-in.tsx` |
 | Guest | `authStore.guestLogin` sets `isGuest` with no Firebase user |
 | Signup email | `app/(auth)/sign-up.tsx` sends `POST /otp/create` with the email and stores it on `signUpStore`. `EMAIL_ALREADY_REGISTERED` stops the flow |
-| OTP | `app/(auth)/verify-otp.tsx`. Email success stores `claim_token` and opens `suggest-profile`. SMS runs only when a profile is already selected, then opens `claim-set-password` |
-| Suggestions | `suggest-profile.tsx` POSTs `people/suggest-unclaimed` with `claim_token`. Claim opens `claim-set-password`. A new account opens `new-account` |
-| New account password | `new-account.tsx` calls `createUserWithEmailAndPassword` and opens `complete-profile` with no person id |
-| Link | `claim-set-password.tsx` creates the Firebase user, then POSTs `users/create-user-with-existing-person` |
+| OTP | `app/(auth)/verify-otp.tsx`. Email success stores `claim_token` and opens `verify-phone`. Phone success replaces that token and opens `suggest-profile` or `claim-set-password`. The older SMS path runs only when a profile is already selected |
+| Phone | `verify-phone.tsx`. Optional. Skip keeps the email token and runs the same lookup. See `docs/CLAIM_ACCOUNT.md` |
+| Suggestions | `suggest-profile.tsx` POSTs `people/suggest-unclaimed` with `claim_token`. Claim and **Create New Account** both open `claim-set-password`. An empty first lookup skips this screen |
+| Link | `claim-set-password.tsx` creates the Firebase user. With an `id` it POSTs `users/create-user-with-existing-person` and includes `claim_token` when one is in memory. With no `id` it opens `complete-profile` |
+| Privacy | After sign-in, `privacyConsent !== "accepted"` stays on `privacy-consent` until POST `users/privacy-consent` succeeds. Withdraw is Settings → Privacy Notice. See `docs/PRIVACY_CONSENT.md` |
 | Profile | `complete-profile.tsx` `updatePeople` when a person id was claimed, otherwise `authStore.signUp` which POSTs `users/create-account`. A claimed id waits out a 404 before showing the form. See `docs/CLAIM_ACCOUNT.md` |
 | Password reset | `app/(auth)/forgot-password.tsx` `sendPasswordResetEmail` |
 | Password change | `settings/changePassword` `user.updatePassword` after `ReauthModel` `reauthenticateWithCredential` |
@@ -180,7 +183,8 @@ Services and methods that are called:
 | Service file | Calls |
 | --- | --- |
 | `services/Auth/auth.service.ts` | POST `users/create-account`, GET `users/get-person-of-uid`, DELETE `users/delete-account` |
-| `services/OTP/otp.service.ts` | POST `otp/send-sms`, `otp/verify-sms`, `otp/create`, `otp/verify`, all with `allowUnauthenticated` |
+| `services/OTP/otp.service.ts` | POST `otp/send-sms`, `otp/verify-sms`, `otp/create`, `otp/verify`, all with `allowUnauthenticated`. Phone signup sends `{ phone, claim_token }` to `otp/create` and `{ phone, otpCode, claim_token }` to `otp/verify` |
+| `services/Privacy/privacyConsent.service.ts` | GET and POST `users/privacy-consent`, POST `users/privacy-consent/withdraw`, all with `skipPersonSync` |
 | `services/User/user.service.ts` | PUT `users/update-device-token` |
 | `services/Person/person.service.ts` | GET `people`, `people/paginated`, `people/:id`, `people/scoped`, `people/scoped-masked`, POST `people/suggest-unclaimed` (unauthenticated, body `claim_token`), PUT `people/update/:id` |
 | `services/Cell/cell.service.ts` | GET `cells`, `cells/public`, `cells/:id`. POST join, remove-members, add-members, toggle-core. PUT member-status |
@@ -267,7 +271,7 @@ Scheme `sibklapp` is set in `app.config.ts`. `expo-linking` imports, URL listene
 
 ## 21. File and image uploads
 
-An image picker, `FormData` upload, or multipart client is **Not found**. Leader media is displayed from URLs. Vimeo playback uses a WebView in `components/Leaders/VimeoPlayer.tsx` and related helpers in `utils/vimeo.ts`. QR images are generated with `react-native-qrcode-svg` and shared. They are not uploaded to the API.
+An image picker, `FormData` upload, or multipart client is **Not found**. Resource media is displayed from URLs. Vimeo playback uses a WebView in `components/Resources/VimeoPlayer.tsx` and related helpers in `utils/vimeo.ts`. QR images are generated with `react-native-qrcode-svg` and shared. They are not uploaded to the API.
 
 ## 22. Error handling and logging
 
@@ -317,6 +321,7 @@ npm scripts `ios:dev`, `ios:staging`, `ios:prod`, `android:*` run `expo run:ios`
 - API calls attach the Firebase ID token except for guest mode and `allowUnauthenticated` service options.
 - Client CASL from `utils/casl/defineAbilityFor.ts` is built in `handleAuthStateChange` and `refreshPerson`. Cell actions go through `hooks/Cell/useCellAccess.ts`. `utils/casl/helper.ts` `canDeleteCellMember` ranks the target (zone leader, cell leader, core, member) and is used by `MemberActionSheet`. `hasAbility` in that helper has no callers.
 - `PeopleHomeAddress` is granted to Cell Admin, People Admin, District Pastor, and District Admin. `app/(app)/profile/[id].tsx` also shows `full_home_address` on the signed-in person's own profile. Phone and email are not gated by that subject.
+- Privacy consent is a signed-in gate. `PRIVACY_POLICY_VERSION` is sent on grant. The client trusts `data.accepted` from GET `users/privacy-consent`. Guests skip the gate. Details are in `docs/PRIVACY_CONSENT.md`.
 - Camera permission strings are in `app.config.ts`.
 - Account delete calls the backend `DELETE /users/delete-account` and then deletes the Firebase user on the device.
 

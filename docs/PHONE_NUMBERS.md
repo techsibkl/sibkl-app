@@ -2,7 +2,7 @@
 
 Shared rules for profile edit and event registration. Implementation: `utils/phone.ts`, input UI: `components/shared/PhoneFormField.tsx`.
 
-**Last updated:** 2026-10-24
+**Last updated:** 2026-12-11
 
 ---
 
@@ -27,6 +27,7 @@ Default dial code is `60` (`DEFAULT_DIAL_CODE`) when the value is empty or does 
 | Surface | Code |
 |---------|------|
 | Profile edit | `constants/const_person.ts` maps the `phone` field to `PhoneFormField` |
+| Claim signup | `app/(auth)/verify-phone.tsx` uses `PhoneFormField`, then `formatPhone`. A formatted value must be 10–15 digits. Skipping the step does not send a number. See `docs/CLAIM_ACCOUNT.md` |
 | Event registration contact block | `components/Events/ParticipantContactFields.tsx` |
 | Event custom field type `phone` | `components/Events/EventCustomFieldRenderer.tsx` |
 | Submit normalization | `toInternationalDigits` / `formatPhone` |
