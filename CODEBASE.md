@@ -30,19 +30,23 @@ Everything boots here. Two layers:
 
 Handles **auth state routing**, **FCM push notifications**, and the **root Stack navigator**.
 
-FCM registration subscribes the device to the `system-config` topic and refetches `GET /system/config` (public; works signed out) after a random 0–20s delay when a foreground message has `data.type === "system_config_updated"`. Background messages are logged; the app refetches config on resume if the last fetch is older than 5 minutes. See `docs/FEATURE_FLAGS.md`.
+FCM registration subscribes the device to the `system-config` topic and refetches `GET /system/config` (public; works signed out) after a random 0–5s delay when a foreground message has `data.type === "system_config_updated"`. Background messages are logged; the app refetches config on resume if the last fetch is older than 5 minutes. See `docs/FEATURE_FLAGS.md`.
 
-#### Auth routing (`useEffect` on `authLoaded`, `firebaseUser`, `user`, `isGuest`)
+#### Auth routing (`useEffect` on `authLoaded`, `firebaseUser`, `user`, `isGuest`, `privacyConsent`)
+
+Checked in this order. Guests never hit the privacy rows.
 
 | Condition | Redirect |
 |-----------|----------|
 | `!authLoaded` | `/(auth)/splash` |
 | `isGuest` | `/(app)/home` |
 | `!firebaseUser` | `/(auth)/sign-in` |
+| `privacyConsent === "unknown"` | `/(auth)/splash`, and `loadPrivacyConsent()` |
+| `privacyConsent !== "accepted"` | `/(auth)/privacy-consent` |
 | `!user?.people_id` | `/(auth)/complete-profile` |
 | Otherwise | `/(app)/home` |
 
-Auth init: `useAuthStore().init()` on mount (Firebase `onAuthStateChanged`).
+Auth init: `useAuthStore().init()` on mount (Firebase `onAuthStateChanged`). Consent details are in `docs/PRIVACY_CONSENT.md`.
 
 The effect depends on `user?.people_id`, not the whole `user` object. A person-revision refresh updates roles in place and does not redirect to home.
 
@@ -278,7 +282,7 @@ The person picker (`PersonListItem`) and the add-member sheet show a **Has accou
 
 `PeopleFlow` includes optional `district_ids`, `cell_ids`, and `flow_assignee_ids` for the same conditions as profile and note checks. Assign and complete still build the CASL subject in the dialog from `district_id`, `assigned_cell_id`, and `assignee_id` (`PeopleFlowDialog`, `MoveToStep`). They do not read those three arrays off the row.
 
-Own profile edit (`home/profile/updateProfile`) disables the email field and deletes `email` before `updatePeople`. The Settings “Change email” row is commented out.
+Own profile edit (`home/profile/updateProfile`) disables the email field, trims it for the “name and email present” check, and deletes `email` before `updatePeople`. The Settings “Change email” row is commented out.
 
 ---
 
@@ -292,6 +296,8 @@ Own profile edit (`home/profile/updateProfile`) disables the email field and del
 
 Uses `useResourcesQuery`, `useFilteredResources`. Category name shown in header on `[category]`. The library list pull-to-refresh refetches resources.
 
+Home sections follow `CATEGORIES` in `constants/const_resources.ts`: Cell, Worship, Discipleship, Training, Policies, Sermons, Onboarding. A category with no items for this user is omitted. A resource whose `category` is not in that list does not get a section. `RESOURCE_DRIVES` in the same file is not read by the app. Guests see a sign-in prompt on this tab (`index.tsx`).
+
 **Vimeo.** A `vimeo_link` plays in a WebView (`VimeoPlayer`). `parseVimeoLink` accepts `vimeo.com` and `player.vimeo.com`, including an unlisted privacy hash (`h`, or the path segment after the numeric id). The HTML document’s `baseUrl` is `https://sibklcms-prod.web.app/` (`VIMEO_EMBED_ORIGIN` in `utils/vimeo.ts`). Vimeo checks that page’s Referer against a domain allowlist; there is no app-id allowlist. Keep the trailing slash — Android uses it as the document origin. Thumbnails load through the same origin (`VimeoThumbnailBridge`).
 
 `VimeoFullscreenModal` must be rendered inside the modal that opens it. On iOS a `Modal` is presented by its parent’s view controller. A second modal mounted outside an already-open modal cannot present and leaves the app unresponsive.
@@ -304,11 +310,12 @@ Uses `useResourcesQuery`, `useFilteredResources`. Category name shown in header 
 
 | File | Role |
 |------|------|
-| `_layout.tsx` | Stack: `index`, `changeEmail`, `changePassword`, `faq`, `delete-account` |
+| `_layout.tsx` | Stack: `index`, `changeEmail`, `changePassword`, `faq`, `privacy`, `delete-account` |
 | `index.tsx` | Settings menu — logout, guest login, links. Footer is `v` plus `expoConfig.version` only |
 | `changeEmail/index.tsx` | Change email |
 | `changePassword/index.tsx` | Change password (+ `ReauthModel` component) |
 | `faq/index.tsx` | FAQs |
+| `privacy/index.tsx` | Privacy notice WebView. Withdraw is hidden for guests. See `docs/PRIVACY_CONSENT.md` |
 | `delete-account/index.tsx` | Account deletion |
 
 All sub-screens use `SharedHeader` with `isPop`.
@@ -358,17 +365,19 @@ Navigate: `router.push({ pathname: "/(app)/profile/[id]", params: { id, backPath
 | `splash.tsx` | Loading splash (logo animation) |
 | `sign-in.tsx` | Email/password login |
 | `sign-up.tsx` | Email only. Sends `otp/create`, then `verify-otp` |
-| `verify-otp.tsx` | Email code, then profile suggestions. SMS only if a profile is already selected |
-| `suggest-profile.tsx` | Claim a suggested person, or continue as a new account |
-| `new-account.tsx` | Password for a verified email that is not claiming a person |
-| `claim-set-password.tsx` | Password, then link the Firebase user to `people_id` |
+| `verify-otp.tsx` | Email code, then `verify-phone`. Also the phone code, and the older SMS path when a profile is already selected |
+| `verify-phone.tsx` | Optional phone after the email code. Skip still looks up profiles |
+| `suggest-profile.tsx` | Claim a suggested person, or create a new account |
+| `new-account.tsx` | Password screen. Registered, and no screen navigates here |
+| `claim-set-password.tsx` | Password for a claim (`id`) or a new account (no `id`) |
 | `complete-profile.tsx` | Post-signup profile completion |
+| `privacy-consent.tsx` | Privacy agreement. Reached from the root redirect, not from signup |
 | `forgot-password.tsx` | Password reset |
 | `selected-account.tsx` | SMS or email OTP for a profile already in the claim store. Nothing navigates here |
 
 `complete-profile` header back triggers sign-out confirm dialog.
 
-Signup no longer lists people without accounts. The steps, the `claim_token`, and the late profile load are in `docs/CLAIM_ACCOUNT.md`.
+Signup no longer lists people without accounts. The steps, the optional phone, the `claim_token`, and the late profile load are in `docs/CLAIM_ACCOUNT.md`. The privacy gate after Firebase sign-in is in `docs/PRIVACY_CONSENT.md`.
 
 ---
 
@@ -421,7 +430,8 @@ Auto-imported via `@/` path alias.
 | `Cells/` | `CellList`, `CellCard`, profile members, attendance |
 | `Events/` | Cards, registration fields, check-in |
 | `Flows/` | Flow list, actions, status tabs, notes |
-| `Leaders/` | Categories, folders, resource viewers |
+| `Resources/` | Categories, folders, resource viewers |
+| `Privacy/` | Settings notice WebView (`PrivacyPolicyWebView`) |
 | `Announcement/` | Cards, dialogs, pin/all lists |
 | `Notes/` | Note item, dialog |
 | `Auth/` | Signup profile item |
@@ -444,7 +454,8 @@ Pure async functions — one folder per domain, paired with `*.types.ts` where n
 | Resource | `Resource/resource.service.ts` | `getResources`, `getCategoryResources` |
 | Template | `Template/template.service.ts` | WhatsApp templates |
 | User | `User/user.service.ts` | `updateDeviceToken` |
-| OTP | `OTP/otp.service.ts` | `sendEmailOTP`, `verifyOTP`, `sendSmsOTP`, `verifySmsOTP` |
+| OTP | `OTP/otp.service.ts` | `sendEmailOTP`, `verifyOTP`, `sendPhoneOTP`, `verifyPhoneOTP`, `sendSmsOTP`, `verifySmsOTP` |
+| Privacy | `Privacy/privacyConsent.service.ts` | `fetchPrivacyConsentStatus`, `grantPrivacyConsent`, `withdrawPrivacyConsent` |
 | District | `District/district.service.ts` | `fetchDistricts`, `fetchDistrictCells` |
 | Event | `Event/event.service.ts` | List, detail, register, claim, check-in |
 | System | `System/system.service.ts` | `getSystemConfig` (`GET /system/config`) |
@@ -477,7 +488,7 @@ const extra = Constants.expoConfig?.extra;
 export const apiBaseUrl = extra?.API_URL;
 ```
 
-Groups include `people`, `cells`, `flows`, `peopleFlows`, `notes`, `announcements`, `notifications`, `resources`, `users`, `otp` (`send-sms`, `verify-sms`), `districts`, `templates`, `events`, and `system`. Event staff routes (groups, imports, email) stay on the CMS; the app only calls the public event paths in this file.
+Groups include `people`, `cells`, `flows`, `peopleFlows`, `notes`, `announcements`, `notifications`, `resources`, `users` (including `privacy-consent` and `privacy-consent/withdraw`), `otp` (`create`, `verify`, `send-sms`, `verify-sms`), `districts`, `templates`, `events`, and `system`. Event staff routes (groups, imports, email) stay on the CMS; the app only calls the public event paths in this file.
 
 Configure via `app.config.ts` / `utils/tempEnv.ts` for local dev.
 
