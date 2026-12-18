@@ -249,7 +249,7 @@ Gated by `useFeatureFlag("events")` and hidden for guests.
 | `qrScan.tsx` | Camera check-in. The scanned payload must equal the event id |
 | `scanner.tsx` | Deprecated redirect to `qrScan` for old links |
 
-`services/Event/event.service.ts` normalizes snake_case and camelCase. Registration is open when `isEventRegisterable` is true: status `published`, and now is strictly after `registration_open_at` and strictly before `registration_close_at` (`date-fns` `isAfter` / `isBefore`). A missing bound is treated as open on that side. If both bounds are missing, the window is open. `allow_rsvp` is stored on the event but is not read by `isEventRegisterable`. Check-in uses `isEventCheckInOpen`: published and `allow_checkin !== false`.
+`services/Event/event.service.ts` normalizes snake_case and camelCase. Registration is open when `isEventRegisterable` is true: status `published`, and now is strictly after `registration_open_at` and strictly before `registration_close_at` (`date-fns` `isAfter` / `isBefore`). A missing bound is treated as open on that side. If both bounds are missing, the window is open. `allow_rsvp` is stored on the event but is not read by `isEventRegisterable`, so `allow_rsvp: false` still shows Register. `getRegistrationClosedMessage` does check `allow_rsvp` first. The detail and register screens show that string only when registration is already closed, so a published event that is also outside the window and has `allow_rsvp: false` says "Registration is not available for this event." instead of the not-yet-open or already-closed sentence. Check-in uses `isEventCheckInOpen`: published and `allow_checkin !== false`.
 
 **Claim.** `useMyEventRegistrationsQuery` POSTs `events/claimMyEvents` once per signed-in Firebase uid per app session (no body). That links existing participant rows to the person. Later reads in the same session GET `events/myEvents`. A failed claim is removed from the in-memory map so the next fetch can retry. Guests do not run the query.
 
@@ -479,7 +479,7 @@ export const apiBaseUrl = extra?.API_URL;
 
 Groups include `people`, `cells`, `flows`, `peopleFlows`, `notes`, `announcements`, `notifications`, `resources`, `users`, `otp` (`send-sms`, `verify-sms`), `districts`, `templates`, `events`, and `system`. Event staff routes (groups, imports, email) stay on the CMS; the app only calls the public event paths in this file.
 
-Configure via `app.config.ts` / `utils/tempEnv.ts` for local dev.
+`app.config.ts` sets `extra.API_URL` from `process.env.API_URL` when the Expo CLI starts. Local values come from the gitignored env files loaded by the `android:dev` / `ios:dev` scripts. `utils/tempEnv.ts` is not imported. See section 17.
 
 ---
 
@@ -561,8 +561,9 @@ Server data lives in TanStack Query, not stores. Flags and launch state are the 
 | `people/homeAddress.ts` | Address field keys. The profile screen gates the row itself. See the profile section |
 | `casl/defineAbilityFor.ts` | Role → permission rules, including `Zone Leader` |
 | `casl/helper.ts` | CASL utilities |
-| `tempEnv.ts` | Local dev API URL override |
 | `types/` | Shared TS types (`returnVal`, `TableField`, etc.) |
+
+`tempEnv.ts` is listed in `.gitignore`. `endpoints.ts` does not import it. The host is `extra.API_URL`.
 
 Permissions: `authStore.ability` from `defineAbilityFor(person)`. Use `hooks/useAbility.ts` in components.
 
@@ -633,9 +634,15 @@ sibkl-cms-backend REST API
 
 ```bash
 npm install
-# Point API_URL in app.config.ts / tempEnv to backend
-npx expo run:android --device   # or ios
+npm run android:dev    # .env.development, physical device
+# npm run ios:dev
 ```
+
+Put `APP_ENV` and `API_URL` in `.env.development` (gitignored). `API_URL` is the origin only; `utils/endpoints.ts` appends the function path. `npm start` does not load that file. `app.config.ts` reads the process environment when the CLI starts, including `.env` via `dotenv/config` when the variable is not already set. A Metro reload does not pick up a changed URL.
+
+`APP_ENV=production` is the only value that selects the production app name, `com.sibkl.app`, and the production Google service files. `development` and `staging` both use the staging bundle id and the `.staging` service files. Switching that value needs a new `expo run`.
+
+The `eas.json` `development` profile does not set `API_URL`. `staging`, `production`, and `pilot` do. See `docs/ARCHITECTURE.md` section 23.
 
 See `README.md` for EAS builds, Play Store signing, and deployment.
 
@@ -651,6 +658,7 @@ See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See 
 | New sub-screen (with back) | Add `Stack.Screen` in domain `_layout.tsx` |
 | Hide from tab bar | `href: null` in `(app)/_layout.tsx` |
 | New API call | `utils/endpoints.ts` → `services/` → `hooks/` |
+| Local API host | `.env.development` `API_URL`, then `npm run android:dev` or `ios:dev`. Not `tempEnv.ts` |
 | Auth / guest behavior | `stores/authStore.ts`, `app/_layout.tsx` routing |
 | Permissions | `utils/casl/defineAbilityFor.ts` |
 | Stale roles after an admin change | `X-Person-Revision` in `utils/secureFetch.ts`, `authStore.refreshPerson` |
