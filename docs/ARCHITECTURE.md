@@ -288,7 +288,9 @@ Sign-in maps `auth/invalid-credential` to a fixed string in `authStore.signIn`. 
 | `PILOT_BUILD` | `PILOT_BUILD === "true"` |
 | `eas.projectId` | Literal Expo project id in `app.config.ts` |
 
-EAS `eas.json` sets `API_URL` for `staging` to the `leafy-loader-444703-d0` functions host and for `production` and `pilot` to the `sibklcms-prod` functions host. `development` does not set `API_URL` in that file. Local scripts pass `.env.development`, `.env.staging`, or `.env.production` through `dotenv-cli`.
+EAS `eas.json` sets `API_URL` for `staging` to the `leafy-loader-444703-d0` functions host and for `production` and `pilot` to the `sibklcms-prod` functions host. `development` does not set `API_URL` in that file. Local scripts pass `.env.development`, `.env.staging`, or `.env.production` through `dotenv-cli`. Those files match `.env.*` in `.gitignore`. `npm start` does not pass one of them. `app.config.ts` loads a file named `.env` through `dotenv/config` and does not override variables already in the environment.
+
+`utils/tempEnv.ts` is gitignored and is not imported. `endpoints.ts` leaves the old `tempEnv` import commented out. The base URL in use is `extra.API_URL`.
 
 ## 24. Android and iOS build processes
 
