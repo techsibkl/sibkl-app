@@ -1,6 +1,7 @@
 import { FormField } from "@/components/shared/FormField";
 import PulsingLogo from "@/components/shared/PulsingLogo";
 import { fetchPersonById } from "@/services/Person/person.service";
+import { useAuthStore } from "@/stores/authStore";
 import { useClaimStore } from "@/stores/claimStore";
 import { useSignUpStore } from "@/stores/signUpStore";
 import { apiEndpoints } from "@/utils/endpoints";
@@ -74,6 +75,12 @@ const Page = () => {
 		);
 		const json = await res.json();
 		if (json.success) {
+			const uid = getAuth().currentUser?.uid;
+			if (uid) {
+				await useAuthStore
+					.getState()
+					.markProfileCompletionRequired(uid, personId);
+			}
 			// Same key as useSinglePersonQuery. A mismatch left the screen
 			// on its own fetch, which can 404 until this link commits.
 			await qc.prefetchQuery({
