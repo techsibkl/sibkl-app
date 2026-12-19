@@ -36,6 +36,8 @@ export const handleAuthStateChange = async (
 			privacyConsentEmail: null,
 			privacyConsentedAt: null,
 			privacyConsentError: null,
+			profileCompletion: "unknown",
+			profileCompletionPeopleId: null,
 		});
 		console.log("No firebase user");
 		return;

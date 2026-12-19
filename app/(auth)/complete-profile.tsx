@@ -60,11 +60,16 @@ const Page = () => {
 	const claimedPeopleIdNumber = routeClaimedPeopleId
 		? Number(routeClaimedPeopleId)
 		: undefined;
+	const pendingClaimedPeopleId = authStore.profileCompletionPeopleId;
 	const activeClaimedPeopleId =
 		selectedProfile?.id ??
 		(Number.isFinite(claimedPeopleIdNumber)
 			? claimedPeopleIdNumber
-			: undefined);
+			: undefined) ??
+		(pendingClaimedPeopleId != null && pendingClaimedPeopleId > 0
+			? pendingClaimedPeopleId
+			: undefined) ??
+		(appUser?.people_id ? appUser.people_id : undefined);
 	const {
 		data: selectedPerson,
 		isPending,
@@ -168,6 +173,7 @@ const Page = () => {
 						type: "success",
 						text1: "Profile updated!",
 					});
+					await authStore.clearProfileCompletion();
 					authStore.init();
 				} else {
 					Toast.show({
@@ -195,6 +201,7 @@ const Page = () => {
 				});
 				return;
 			}
+			await authStore.clearProfileCompletion();
 			authStore.init();
 		}
 	};

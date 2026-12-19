@@ -5,6 +5,11 @@ import { fetchPrivacyConsentStatus } from "@/services/Privacy/privacyConsent.ser
 import { Person } from "@/services/Person/person.type";
 import { AppUser } from "@/services/User/user.types";
 import { defineAbilityFor, Role } from "@/utils/casl/defineAbilityFor";
+import {
+	clearPendingProfileCompletion,
+	readPendingProfileCompletion,
+	writePendingProfileCompletion,
+} from "@/utils/profileCompletion";
 import { AnyAbility } from "@casl/ability";
 import {
 	FirebaseAuthTypes,
@@ -29,8 +34,16 @@ export type AuthState = {
 	privacyConsentEmail: string | null;
 	privacyConsentedAt: string | null;
 	privacyConsentError: string | null;
+	profileCompletion: "unknown" | "required" | "done";
+	profileCompletionPeopleId: number | null;
 	setFirebaseUser: (firebaseUser: FirebaseAuthTypes.User | null) => void;
 	loadPrivacyConsent: () => Promise<void>;
+	loadProfileCompletion: () => Promise<void>;
+	markProfileCompletionRequired: (
+		uid: string,
+		peopleId: number,
+	) => Promise<void>;
+	clearProfileCompletion: () => Promise<void>;
 	setUser: (user: AppUser | null) => void;
 	signIn: (
 		email: string,
@@ -48,6 +61,7 @@ export type AuthState = {
 let personRefresh: Promise<void> | null = null;
 let personRefreshBlockedUntil = 0;
 let privacyConsentLoad: Promise<void> | null = null;
+let profileCompletionLoad: Promise<void> | null = null;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
 	firebaseUser: null,
@@ -62,6 +76,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 	privacyConsentEmail: null,
 	privacyConsentedAt: null,
 	privacyConsentError: null,
+	profileCompletion: "unknown",
+	profileCompletionPeopleId: null,
 
 	setUser: (user: AppUser | null) =>
 		set({
@@ -86,8 +102,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 				authLoaded: false,
 				isGuest: false,
 				privacyConsent: "unknown",
+				profileCompletion: "unknown",
+				profileCompletionPeopleId: null,
 			});
 			await handleAuthStateChange(res?.user ?? null, set);
+			await get().loadProfileCompletion();
 			return res?.user;
 		} catch (error: FirebaseAuthTypes.NativeFirebaseAuthError | any) {
 			if (error.code === "auth/invalid-credential") {
@@ -162,6 +181,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			privacyConsentEmail: null,
 			privacyConsentedAt: null,
 			privacyConsentError: null,
+			profileCompletion: "done",
+			profileCompletionPeopleId: null,
 			isLoading: false,
 		});
 	},
@@ -193,6 +214,58 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 		return privacyConsentLoad;
 	},
 
+	loadProfileCompletion: () => {
+		if (profileCompletionLoad) return profileCompletionLoad;
+		profileCompletionLoad = (async () => {
+			try {
+				const pending = await readPendingProfileCompletion();
+				const uid = get().firebaseUser?.uid;
+				if (pending && uid && pending.uid === uid) {
+					set({
+						profileCompletion: "required",
+						profileCompletionPeopleId: pending.peopleId,
+					});
+					return;
+				}
+				// A claim can mark completion required while this read is in flight.
+				if (get().profileCompletion === "required") return;
+				set({
+					profileCompletion: "done",
+					profileCompletionPeopleId: null,
+				});
+			} catch (error) {
+				console.error("Failed to check profile completion:", error);
+				set({
+					profileCompletion: "done",
+					profileCompletionPeopleId: null,
+				});
+			} finally {
+				profileCompletionLoad = null;
+			}
+		})();
+		return profileCompletionLoad;
+	},
+
+	markProfileCompletionRequired: async (uid: string, peopleId: number) => {
+		try {
+			await writePendingProfileCompletion({ uid, peopleId });
+		} catch (error) {
+			console.error("Failed to persist profile completion:", error);
+		}
+		set({
+			profileCompletion: "required",
+			profileCompletionPeopleId: peopleId,
+		});
+	},
+
+	clearProfileCompletion: async () => {
+		await clearPendingProfileCompletion();
+		set({
+			profileCompletion: "done",
+			profileCompletionPeopleId: null,
+		});
+	},
+
 	// Sign out
 	signOut: async () => {
 		await signOut(getAuth());
@@ -206,6 +279,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			privacyConsentEmail: null,
 			privacyConsentedAt: null,
 			privacyConsentError: null,
+			profileCompletion: "unknown",
+			profileCompletionPeopleId: null,
 		});
 	},
 

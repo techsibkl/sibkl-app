@@ -127,6 +127,8 @@ function RootLayoutNav() {
 		isGuest,
 		privacyConsent,
 		loadPrivacyConsent,
+		profileCompletion,
+		loadProfileCompletion,
 	} = useAuthStore();
 
 	// Auth init
@@ -148,7 +150,12 @@ function RootLayoutNav() {
 			void loadPrivacyConsent();
 		} else if (privacyConsent !== "accepted") {
 			router.replace("/(auth)/privacy-consent" as Href);
-		} else if (!user?.people_id) {
+		} else if (profileCompletion === "unknown") {
+			router.replace("/(auth)/splash");
+			void loadProfileCompletion();
+		} else if (!user?.people_id || profileCompletion === "required") {
+			// Claiming links the person before Complete Profile. people_id alone
+			// would skip that screen after privacy consent or an app restart.
 			router.replace("/(auth)/complete-profile");
 		} else {
 			router.replace("/(app)/home");
@@ -162,6 +169,8 @@ function RootLayoutNav() {
 		isGuest,
 		privacyConsent,
 		loadPrivacyConsent,
+		profileCompletion,
+		loadProfileCompletion,
 	]);
 
 	// Register + save token when user logs in
