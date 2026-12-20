@@ -127,6 +127,7 @@ function RootLayoutNav() {
 		isGuest,
 		privacyConsent,
 		loadPrivacyConsent,
+		personLoadFailed,
 	} = useAuthStore();
 
 	// Auth init
@@ -148,6 +149,10 @@ function RootLayoutNav() {
 			void loadPrivacyConsent();
 		} else if (privacyConsent !== "accepted") {
 			router.replace("/(auth)/privacy-consent" as Href);
+		} else if (personLoadFailed) {
+			// A failed lookup is not "no profile". Keep the member off
+			// Complete Profile so a blank submit cannot overwrite their row.
+			router.replace("/(auth)/splash");
 		} else if (!user?.people_id) {
 			router.replace("/(auth)/complete-profile");
 		} else {
@@ -162,6 +167,7 @@ function RootLayoutNav() {
 		isGuest,
 		privacyConsent,
 		loadPrivacyConsent,
+		personLoadFailed,
 	]);
 
 	// Register + save token when user logs in
