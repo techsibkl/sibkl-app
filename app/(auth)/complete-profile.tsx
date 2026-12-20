@@ -50,7 +50,7 @@ const groupedCompleteProfileFields = completeProfileFields.reduce(
 const Page = () => {
 	const { pendingSignUp } = useSignUpStore();
 	const authStore = useAuthStore();
-	const { signUp, user: appUser } = authStore;
+	const { signUp, user: appUser, personLoadFailed } = authStore;
 	const { selectedProfile } = useClaimStore();
 	const { bottom } = useSafeAreaInsets();
 	const { claimedPeopleId } = useLocalSearchParams();
@@ -133,6 +133,7 @@ const Page = () => {
 	}, [activeClaimedPeopleId, isError, isFetching, refetch]);
 
 	const onSubmit = async (data: ProfileFormData) => {
+		if (personLoadFailed) return;
 		clearErrors();
 		setSubmitAttempted(true);
 
@@ -253,6 +254,29 @@ const Page = () => {
 		!!activeClaimedPeopleId &&
 		!selectedPerson &&
 		(isFetching || (isError && claimLoadAttempts.current < 8));
+	if (personLoadFailed) {
+		return (
+			<SharedBody>
+				<View className="flex-1 items-center justify-center px-6">
+					<Text className="text-text text-center text-base mb-4">
+						We couldn&apos;t load your profile. Try again before
+						saving so an existing record is not overwritten.
+					</Text>
+					<TouchableOpacity
+						className="bg-primary-600 px-6 py-3 rounded-[15px]"
+						onPress={() => {
+							void authStore.retryPersonLoad();
+						}}
+						accessibilityRole="button"
+					>
+						<Text className="text-white font-semibold">
+							Try again
+						</Text>
+					</TouchableOpacity>
+				</View>
+			</SharedBody>
+		);
+	}
 	if (isPending || claimLoadStillRetrying) {
 		return (
 			<SharedBody>

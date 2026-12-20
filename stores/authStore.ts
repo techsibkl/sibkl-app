@@ -25,12 +25,14 @@ export type AuthState = {
 	authLoaded: boolean;
 	ability: AnyAbility;
 	personRevision: string | null;
+	personLoadFailed: boolean;
 	privacyConsent: "unknown" | "accepted" | "required";
 	privacyConsentEmail: string | null;
 	privacyConsentedAt: string | null;
 	privacyConsentError: string | null;
 	setFirebaseUser: (firebaseUser: FirebaseAuthTypes.User | null) => void;
 	loadPrivacyConsent: () => Promise<void>;
+	retryPersonLoad: () => Promise<void>;
 	setUser: (user: AppUser | null) => void;
 	signIn: (
 		email: string,
@@ -58,6 +60,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 	authLoaded: false,
 	ability: defineAbilityFor(<Person>{ id: 0, roles: [Role.NONE] }),
 	personRevision: null,
+	personLoadFailed: false,
 	privacyConsent: "unknown",
 	privacyConsentEmail: null,
 	privacyConsentedAt: null,
@@ -158,6 +161,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			authLoaded: true,
 			ability: defineAbilityFor(<Person>{ id: 0, roles: [Role.NONE] }),
 			personRevision: null,
+			personLoadFailed: false,
 			privacyConsent: "unknown",
 			privacyConsentEmail: null,
 			privacyConsentedAt: null,
@@ -202,11 +206,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			isAuthenticated: false,
 			isGuest: false,
 			personRevision: null,
+			personLoadFailed: false,
 			privacyConsent: "unknown",
 			privacyConsentEmail: null,
 			privacyConsentedAt: null,
 			privacyConsentError: null,
 		});
+	},
+
+	retryPersonLoad: async () => {
+		const firebaseUser = get().firebaseUser;
+		if (!firebaseUser || get().isGuest) return;
+		set({ authLoaded: false, personLoadFailed: false, isLoading: true });
+		await handleAuthStateChange(firebaseUser, set);
 	},
 
 	refreshPerson: (nextRevision?: string) => {
