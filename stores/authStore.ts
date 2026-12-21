@@ -5,6 +5,15 @@ import { fetchPrivacyConsentStatus } from "@/services/Privacy/privacyConsent.ser
 import { Person } from "@/services/Person/person.type";
 import { AppUser } from "@/services/User/user.types";
 import { defineAbilityFor, Role } from "@/utils/casl/defineAbilityFor";
+import {
+	attachPrivacyConsentLoad,
+	finishPrivacyConsentLoad,
+	getPrivacyConsentLoad,
+	getPrivacyConsentLoadUid,
+	invalidatePrivacyConsentLoad,
+	isCurrentPrivacyConsentLoad,
+	startPrivacyConsentEpoch,
+} from "@/utils/privacyConsentLoad";
 import { AnyAbility } from "@casl/ability";
 import {
 	FirebaseAuthTypes,
@@ -47,7 +56,10 @@ export type AuthState = {
 
 let personRefresh: Promise<void> | null = null;
 let personRefreshBlockedUntil = 0;
-let privacyConsentLoad: Promise<void> | null = null;
+
+const currentPrivacyUid = (
+	firebaseUser: FirebaseAuthTypes.User | null | undefined,
+) => firebaseUser?.uid ?? getAuth().currentUser?.uid ?? null;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
 	firebaseUser: null,
@@ -81,11 +93,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 				email,
 				password,
 			);
+			invalidatePrivacyConsentLoad();
 			set({
 				firebaseUser: res?.user,
 				authLoaded: false,
 				isGuest: false,
 				privacyConsent: "unknown",
+				privacyConsentEmail: null,
+				privacyConsentedAt: null,
+				privacyConsentError: null,
 			});
 			await handleAuthStateChange(res?.user ?? null, set);
 			return res?.user;
@@ -150,6 +166,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 	// Guest login
 	guestLogin: () => {
+		invalidatePrivacyConsentLoad();
 		set({
 			isGuest: true,
 			isAuthenticated: false,
@@ -167,10 +184,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 	},
 
 	loadPrivacyConsent: () => {
-		if (privacyConsentLoad) return privacyConsentLoad;
-		privacyConsentLoad = (async () => {
+		const uid = currentPrivacyUid(get().firebaseUser);
+		if (!uid) {
+			invalidatePrivacyConsentLoad();
+			return Promise.resolve();
+		}
+		const inFlight = getPrivacyConsentLoad();
+		if (inFlight && getPrivacyConsentLoadUid() === uid) {
+			return inFlight;
+		}
+
+		const epoch = startPrivacyConsentEpoch();
+		const load = (async () => {
+			const stillCurrent = () =>
+				isCurrentPrivacyConsentLoad(
+					epoch,
+					uid,
+					currentPrivacyUid(get().firebaseUser),
+				);
 			try {
 				const status = await fetchPrivacyConsentStatus();
+				if (!stillCurrent()) return;
 				set({
 					privacyConsent: status.accepted ? "accepted" : "required",
 					privacyConsentEmail: status.email,
@@ -179,6 +213,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 				});
 			} catch (error) {
 				console.error("Failed to check privacy consent:", error);
+				if (!stillCurrent()) return;
 				set({
 					privacyConsent: "required",
 					privacyConsentError:
@@ -187,14 +222,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 							: "Could not check privacy consent",
 				});
 			} finally {
-				privacyConsentLoad = null;
+				finishPrivacyConsentLoad(epoch);
 			}
 		})();
-		return privacyConsentLoad;
+		attachPrivacyConsentLoad(uid, load);
+		return load;
 	},
 
 	// Sign out
 	signOut: async () => {
+		invalidatePrivacyConsentLoad();
 		await signOut(getAuth());
 		set({
 			firebaseUser: null,
