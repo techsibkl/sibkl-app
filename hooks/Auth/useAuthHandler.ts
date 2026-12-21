@@ -2,10 +2,13 @@ import { Person } from "@/services/Person/person.type";
 import { AppUser } from "@/services/User/user.types";
 import { AuthState } from "@/stores/authStore";
 import { useSystemStore } from "@/stores/systemStore";
+import { invalidatePrivacyConsentLoad } from "@/utils/privacyConsentLoad";
 import { defineAbilityFor, Role } from "@/utils/casl/defineAbilityFor";
 import { apiEndpoints } from "@/utils/endpoints";
 import { secureFetch } from "@/utils/secureFetch";
 import { FirebaseAuthTypes } from "@react-native-firebase/auth";
+
+let lastAuthUid: string | null = null;
 
 export const handleAuthStateChange = async (
 	firebaseUser: FirebaseAuthTypes.User | null,
@@ -24,6 +27,8 @@ export const handleAuthStateChange = async (
 	}
 ) => {
 	if (!firebaseUser) {
+		lastAuthUid = null;
+		invalidatePrivacyConsentLoad();
 		set({
 			firebaseUser: null,
 			user: null,
@@ -39,6 +44,21 @@ export const handleAuthStateChange = async (
 		});
 		console.log("No firebase user");
 		return;
+	}
+
+	const uidChanged = lastAuthUid !== firebaseUser.uid;
+	lastAuthUid = firebaseUser.uid;
+	if (uidChanged) {
+		// Drop the previous account's consent before the person lookup returns.
+		// Routing waits on authLoaded, so this cannot race a later accepted result
+		// from the same sign-in.
+		invalidatePrivacyConsentLoad();
+		set({
+			privacyConsent: "unknown",
+			privacyConsentEmail: null,
+			privacyConsentedAt: null,
+			privacyConsentError: null,
+		});
 	}
 
 	// default appUser from firebaseUser
