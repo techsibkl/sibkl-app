@@ -35,6 +35,11 @@ export default function DeleteAccountScreen() {
 	const [isLoading, setIsLoading] = useState(false);
 	const [showPassword, setShowPassword] = useState(false);
 	const passwordRef = useRef<TextInput>(null);
+	// Bind this flow to the account that opened it. Reauth must not switch users.
+	const accountUidRef = useRef<string | null>(auth.currentUser?.uid ?? null);
+	const accountEmailRef = useRef<string>(
+		auth.currentUser?.email?.trim() ?? "",
+	);
 
 	const inputPadding =
 		Platform.OS === "android"
@@ -46,8 +51,24 @@ export default function DeleteAccountScreen() {
 		handleSubmit,
 		formState: { errors, isSubmitting },
 	} = useForm<DeleteAccountFormData>({
-		defaultValues: { email: "", password: "" },
+		defaultValues: {
+			email: auth.currentUser?.email?.trim() ?? "",
+			password: "",
+		},
 	});
+
+	const rejectAccountMismatch = async () => {
+		Alert.alert(
+			"Wrong account",
+			"Sign in with the email and password for the account you are deleting.",
+		);
+		await signOut();
+		router.replace("/(auth)/sign-in");
+	};
+
+	const isOriginalAccount = () =>
+		!!accountUidRef.current &&
+		auth.currentUser?.uid === accountUidRef.current;
 
 	const handleConfirmDelete = () => {
 		Alert.alert(
@@ -70,10 +91,27 @@ export default function DeleteAccountScreen() {
 	const onSubmit = async (data: DeleteAccountFormData) => {
 		setIsLoading(true);
 		try {
+			const typedEmail = data.email.trim();
+			const expectedEmail = accountEmailRef.current;
+			if (!isOriginalAccount()) {
+				await rejectAccountMismatch();
+				return;
+			}
+			if (
+				!expectedEmail ||
+				typedEmail.toLowerCase() !== expectedEmail.toLowerCase()
+			) {
+				Alert.alert(
+					"Wrong account",
+					"Enter the email for the account you are currently signed in with.",
+				);
+				return;
+			}
+
 			// Re-authenticate user
 			const userCredential = await signInWithEmailAndPassword(
 				auth,
-				data.email,
+				typedEmail,
 				data.password,
 			);
 
@@ -82,6 +120,11 @@ export default function DeleteAccountScreen() {
 					"Error",
 					"Failed to authenticate. Please try again.",
 				);
+				return;
+			}
+
+			if (userCredential.user.uid !== accountUidRef.current) {
+				await rejectAccountMismatch();
 				return;
 			}
 
@@ -124,6 +167,11 @@ export default function DeleteAccountScreen() {
 					onPress: async () => {
 						setIsLoading(true);
 						try {
+							if (!isOriginalAccount()) {
+								await rejectAccountMismatch();
+								return;
+							}
+
 							// Call backend to delete user from database and Firebase
 							await deleteAccount();
 
