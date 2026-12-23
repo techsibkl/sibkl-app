@@ -4,6 +4,7 @@ import { AuthState } from "@/stores/authStore";
 import { useSystemStore } from "@/stores/systemStore";
 import { defineAbilityFor, Role } from "@/utils/casl/defineAbilityFor";
 import { apiEndpoints } from "@/utils/endpoints";
+import { syncQueryCacheForUid } from "@/utils/queryClient";
 import { secureFetch } from "@/utils/secureFetch";
 import { FirebaseAuthTypes } from "@react-native-firebase/auth";
 
@@ -23,6 +24,8 @@ export const handleAuthStateChange = async (
 		): void;
 	}
 ) => {
+	syncQueryCacheForUid(firebaseUser?.uid ?? null);
+
 	if (!firebaseUser) {
 		set({
 			firebaseUser: null,
