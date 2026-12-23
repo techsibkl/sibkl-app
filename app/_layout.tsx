@@ -7,6 +7,7 @@ import {
 import { updateDeviceToken } from "@/services/User/user.service";
 import { useAuthStore } from "@/stores/authStore";
 import { useSystemStore } from "@/stores/systemStore";
+import { queryClient } from "@/utils/queryClient";
 import { getApp } from "@react-native-firebase/app";
 import {
   AuthorizationStatus,
@@ -20,7 +21,7 @@ import {
   subscribeToTopic,
 } from "@react-native-firebase/messaging";
 import { ThemeProvider } from "@react-navigation/native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import * as Device from "expo-device";
 import { useFonts } from "expo-font";
 import * as Notifications from "expo-notifications";
@@ -32,18 +33,6 @@ import { PaperProvider } from "react-native-paper";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import "../global.css";
-
-const queryClient = new QueryClient({
-	defaultOptions: {
-		queries: {
-			staleTime: 10 * 60 * 1000, // 10 minutes - data is fresh for 10 mins
-			gcTime: 5 * 60 * 1000, // 5 minutes - keep in memory for 5 mins
-			refetchOnWindowFocus: false, // Don't refetch when app regains focus
-			refetchOnReconnect: true, // Only refetch if data is stale when reconnecting
-			refetchOnMount: true, // Only refetch if data is stale when component mounts
-		},
-	},
-});
 
 // ─── Module-level messaging instance ─────────────────────────────────────────
 const messagingInstance = getMessaging(getApp());

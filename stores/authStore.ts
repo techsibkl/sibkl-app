@@ -5,6 +5,7 @@ import { fetchPrivacyConsentStatus } from "@/services/Privacy/privacyConsent.ser
 import { Person } from "@/services/Person/person.type";
 import { AppUser } from "@/services/User/user.types";
 import { defineAbilityFor, Role } from "@/utils/casl/defineAbilityFor";
+import { syncQueryCacheForUid } from "@/utils/queryClient";
 import { AnyAbility } from "@casl/ability";
 import {
 	FirebaseAuthTypes,
@@ -150,6 +151,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 	// Guest login
 	guestLogin: () => {
+		syncQueryCacheForUid(null);
 		set({
 			isGuest: true,
 			isAuthenticated: false,
@@ -196,6 +198,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 	// Sign out
 	signOut: async () => {
 		await signOut(getAuth());
+		syncQueryCacheForUid(null);
 		set({
 			firebaseUser: null,
 			user: null,
