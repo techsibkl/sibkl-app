@@ -49,10 +49,6 @@ const Page = () => {
 	const personId = Number(Array.isArray(id) ? id[0] : id);
 	const hasPerson = Number.isInteger(personId) && personId > 0;
 
-	// A new account uses the verified email and cannot change it.
-	// Claiming a profile that has no email of its own can still set one.
-	const isEmailEditable = !!selectedProfile && !selectedProfile.email?.trim();
-
 	const {
 		control,
 		handleSubmit,
@@ -92,7 +88,7 @@ const Page = () => {
 
 	const onSubmit = async (data: signUpFormData) => {
 		try {
-			const email = data.email.trim();
+			const email = verifiedEmail;
 			const password = data.password.trim();
 
 			if (!email || !password) {
@@ -160,39 +156,22 @@ const Page = () => {
 				</Text>
 
 				<View className="gap-y-6">
-					{/* Email input — read-only when verified via email, editable when via SMS */}
+					{/* Email already passed OTP. Keep it locked for create and claim. */}
 					<View className="ml-[-2px]">
 						<FormField
 							name="email"
-							label={
-								isEmailEditable
-									? "Email Address"
-									: "Claim Email (Verified)"
-							}
+							label="Claim Email (Verified)"
 							style="comfort"
 							control={control}
 							errors={errors}
-							disabled={!isEmailEditable}
+							disabled
 							keyboardType="email-address"
-							rules={
-								isEmailEditable
-									? {
-											required: "Email is required",
-											pattern: {
-												value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-												message:
-													"Enter a valid email address",
-											},
-										}
-									: undefined
-							}
 							icon={<Mail size={20} color="#6b7280" />}
 						/>
-						{isEmailEditable && selectedProfile ? (
+						{selectedProfile && !selectedProfile.email?.trim() ? (
 							<Text className="text-xs text-text-secondary mt-1 ml-1">
 								Your profile doesn&apos;t have an email. This
-								starts as the email you verified. You can change
-								it.
+								account keeps the email you verified.
 							</Text>
 						) : null}
 					</View>
