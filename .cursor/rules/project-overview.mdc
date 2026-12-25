@@ -13,7 +13,7 @@ React Native church operations app: Expo 53 + Expo Router + Firebase Auth/FCM + 
 - `components/` — UI grouped by feature (Cells, Flows, People, shared/)
 - `hooks/` — React Query hooks (`useXxxQuery`, `useXxxMutation`)
 - `services/` — API calls + types (`*.service.ts`, `*.type.ts`)
-- `stores/` — Zustand (`authStore`, `signUpStore`, `claimStore`)
+- `stores/` — Zustand (`authStore`, `signUpStore`, `claimStore`, `systemStore`)
 - `utils/` — `secureFetch`, `endpoints`, CASL, helpers
 - `config/` — feature flags, toast config
 

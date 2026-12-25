@@ -12,6 +12,7 @@ alwaysApply: false
 - `user` — backend `AppUser` with `people_id` and `person`
 - `isGuest` — browse without login (no Firebase token)
 - `ability` — CASL instance from `defineAbilityFor(person)`
+- `privacyConsent` — `unknown` | `accepted` | `required`. Root layout loads it after Firebase sign-in. Guests skip the gate
 
 Sign-in/sign-up flows must clear guest state (`isGuest: false`). Use `handleAuthStateChange` in `hooks/Auth/useAuthHandler.ts` after Firebase auth changes.
 

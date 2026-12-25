@@ -66,7 +66,7 @@ flowchart LR
 1. `app/index.tsx` redirects to `/(auth)/sign-up`. `app/(auth)/index.tsx` redirects to `/(auth)/sign-in`.
 2. `app/_layout.tsx` `RootLayoutNav` calls `authStore.init()` on mount.
 3. `init` subscribes to `onAuthStateChanged` and runs `handleAuthStateChange` in `hooks/Auth/useAuthHandler.ts`.
-4. That hook GETs `users/get-person-of-uid`, stores the person, builds `defineAbilityFor(person)`, and calls `useSystemStore.getState().fetchSystemConfig()`.
+4. That hook GETs `users/get-person-of-uid`, stores the person, builds `defineAbilityFor(person)`, and calls `useSystemStore.getState().fetchSystemConfig()`. A signed-out `handleAuthStateChange` returns before that fetch. `guestLogin` does not fetch either. Disk flags still hydrate when `systemStore` loads. See `docs/FEATURE_FLAGS.md`.
 5. Routing in `RootLayoutNav`: not loaded goes to `/(auth)/splash`; `isGuest` goes to `/(app)/home`; no Firebase user goes to `/(auth)/sign-in`; no `people_id` goes to `/(auth)/complete-profile`; otherwise `/(app)/home`.
 6. When `firebaseUser` is set, `registerAndGetToken` obtains an FCM token and `updateDeviceToken` PUTs `users/update-device-token`.
 
@@ -237,11 +237,13 @@ An offline write queue is **Not found**. TanStack Query keeps successful respons
 - Android channel `default`, then `Notifications.requestPermissionsAsync`.
 - FCM `requestPermission`, `getToken`, `subscribeToTopic(messaging, "system-config")`.
 - `setBackgroundMessageHandler` logs the message.
-- `onMessage`: if `data.type` is `system_config_updated`, waits `Math.random() * 5000` ms and refetches system config.
+- `onMessage`: if `data.type` is `system_config_updated`, waits `Math.floor(Math.random() * 5000)` ms and refetches system config.
 - `onNotificationOpenedApp` and `getInitialNotification` log only. They do not navigate.
-- AppState `active` calls `refetchConfigIfStale` after 5 minutes.
+- AppState `active` calls `refetchConfigIfStale` after 5 minutes. `lastConfigFetch` starts at `0`, so the first resume always refetches.
 
-The device token is stored by `PUT /users/update-device-token` with the Firebase uid and the token.
+The device token is stored by `PUT /users/update-device-token` with the Firebase uid and the token. Token registration runs only while `firebaseUser` is set.
+
+`AppUpdatePrompt` in the root layout reads `needsAppUpdate` from `systemStore`. A successful config fetch sets that flag when the installed `expoConfig.version` is a lower `major.minor.patch` than `app_version.version`. Close hides it for the current process only. Details are in `docs/FEATURE_FLAGS.md`.
 
 ## 18. Deep linking
 
@@ -267,7 +269,7 @@ Scheme `sibklapp` is set in `app.config.ts`. `expo-linking` imports, URL listene
 
 ## 21. File and image uploads
 
-An image picker, `FormData` upload, or multipart client is **Not found**. Leader media is displayed from URLs. Vimeo playback uses a WebView in `components/Leaders/VimeoPlayer.tsx` and related helpers in `utils/vimeo.ts`. QR images are generated with `react-native-qrcode-svg` and shared. They are not uploaded to the API.
+An image picker, `FormData` upload, or multipart client is **Not found**. Resource media is displayed from URLs. Vimeo playback uses a WebView in `components/Resources/VimeoPlayer.tsx` and related helpers in `utils/vimeo.ts`. QR images are generated with `react-native-qrcode-svg` and shared. They are not uploaded to the API.
 
 ## 22. Error handling and logging
 

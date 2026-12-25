@@ -3,7 +3,7 @@
 ## Docs
 
 - [CODEBASE.md](./CODEBASE.md) — routes, services, and permissions
-- [docs/FEATURE_FLAGS.md](./docs/FEATURE_FLAGS.md) — server feature flags and the launch window
+- [docs/FEATURE_FLAGS.md](./docs/FEATURE_FLAGS.md) — server feature flags, launch window, config fetch timing, and the store-update prompt
 - [docs/PHONE_NUMBERS.md](./docs/PHONE_NUMBERS.md) — stored phone format for profile and events
 - [docs/CALENDAR_DATES.md](./docs/CALENDAR_DATES.md) — picker dates saved as `YYYY-MM-DD`
 - [docs/CLAIM_ACCOUNT.md](./docs/CLAIM_ACCOUNT.md) — email verification, profile suggestions, and linking an existing person
