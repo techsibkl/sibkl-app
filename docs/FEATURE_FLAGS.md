@@ -2,7 +2,7 @@
 
 How the app decides whether a tab or feature is visible. Two layers exist. Only the runtime layer currently hides product features.
 
-**Last updated:** 2026-11-13
+**Last updated:** 2026-12-25
 
 ---
 
@@ -95,18 +95,52 @@ Pull-to-refresh on the launch screen calls `fetchSystemConfig()`, then `activate
 
 `acknowledgeLaunch()` writes the seen version and deletes the activated file. The banner goes away. Flags stay available because `hasNewLaunch` is now false.
 
-`app_version` on the same config is separate. It drives the store-update prompt (`needsAppUpdate`) and does not gate features.
+`app_version` on the same config is separate. It drives the store-update prompt (`needsAppUpdate`) and does not gate features. See **Store update prompt** below.
 
 ### Config refresh
 
+`GET /system/config` is public (`allowUnauthenticated`). Disk flags hydrate when `stores/systemStore.ts` loads. The network fetch is not tied to process start.
+
 | Trigger | Behavior |
 |---------|----------|
-| App start | `fetchSystemConfig()` |
-| Foreground FCM with `data.type === "system_config_updated"` | Refetch immediately |
-| App returns to foreground | Refetch if the last fetch was more than 5 minutes ago |
+| Firebase auth handled | `handleAuthStateChange` calls `fetchSystemConfig()` after a signed-in user is processed, including when the person lookup fails. A signed-out result returns before that call |
+| Guest continue | `guestLogin()` does not fetch. Flags stay at the disk snapshot, or at the all-`false` defaults on a first install |
+| Foreground FCM with `data.type === "system_config_updated"` | Refetch after a random 0–5s delay (`Math.floor(Math.random() * 5000)`) so devices on the topic do not all call `GET /system/config` in the same second |
+| App returns to foreground | `AppState` `active` refetches if `lastConfigFetch` is older than 5 minutes. That ref starts at `0`, so the first background-to-foreground transition always fetches. Initial mount does not count as that transition |
+| Launch screen pull-to-refresh | `home/launch.tsx` awaits `fetchSystemConfig()`, then may call `activateLaunch()` |
 | Background FCM | Logged only. The foreground `AppState` listener is the catch-up |
 
-The device subscribes to the FCM topic `system-config` after notification permission is granted (`app/_layout.tsx`). No per-device token is required for that topic.
+A signed-out cold start therefore keeps last-known flags (or defaults) until the user signs in, backgrounds the app, or a foreground config push arrives. The store-update prompt also waits on a successful fetch, because `app_version` is not written to disk.
+
+The device subscribes to the FCM topic `system-config` after notification permission is granted (`app/_layout.tsx`). No per-device token is required for that topic. FCM registration itself runs only when `firebaseUser` is set.
+
+### Store update prompt
+
+`AppUpdatePrompt` is mounted in the root layout, so it can cover auth screens and the tab app. It shows when `needsAppUpdate` is true.
+
+`fetchSystemConfig` sets that flag when all of these hold:
+
+- `updatePromptDismissed` is false
+- `Constants.expoConfig.version` is a non-empty `major.minor.patch` string (optional leading `v`)
+- `app_version.version` is the same shape
+- `isVersionLower(installed, required)` in `utils/appVersion.ts` is true
+
+Invalid or missing versions do not count as older, so a bad payload cannot block the app. Equal versions do not prompt. `3.0.0` against `3.1.0` does.
+
+| Field on `app_version` | UI |
+|------------------------|----|
+| `title` | Heading. Empty falls back to `Don't Miss the Latest Version` |
+| `version` | `Version` line after stripping a leading `v` |
+| `released_on` | `Updated …` when the value starts with a real `YYYY-MM-DD`. Otherwise the line is omitted |
+| `ios_store_url` / `android_store_url` | Opened by the store badge. Empty falls back to the production listings: App Store id `6762274718`, Play package `com.sibkl.app` |
+
+The fallback URLs are the production store pages. A staging binary (`com.sibkl.app.staging`) still opens those pages unless the config sends its own URLs.
+
+**Close**, Android back, and the modal `onRequestClose` call `dismissAppUpdate()`. That clears the prompt for this process only. It is not written to disk. The next cold start can show it again if the installed version is still lower. A later fetch in the same process leaves it dismissed.
+
+A failed fetch does not clear an already-visible prompt. Disk hydration restores feature flags only, so a cold start keeps `needsAppUpdate` false until the next successful `GET /system/config`.
+
+The prompt does not gate tabs or APIs. After Close, the installed build keeps running.
 
 ---
 
@@ -188,6 +222,9 @@ Flags decide whether the feature is shipped in this session. They do not replace
 | Symptom | Cause | What to check |
 |---------|--------|----------------|
 | Tab missing on a fresh install | Defaults are all `false` until `/system/config` succeeds | Network, `apiEndpoints.system.getConfig`, Metro log `[getSystemConfig]` |
+| Guest or signed-out session never loads flags | `guestLogin` and the signed-out auth branch do not fetch config | Sign in, background the app, or wait for a `system_config_updated` push. Disk cache from an earlier session still applies |
+| Store prompt missing after a version bump | Fetch has not succeeded, versions are not `x.y.z`, or Close was already used in this process | `app_version.version`, installed `expoConfig.version`, Metro after sign-in. Restart the app if Close hid it |
+| Store badge opens the production listing from a staging build | Empty store URLs fall back to the production App Store / Play ids | Set `ios_store_url` and `android_store_url` on `app_version` |
 | Tab missing after a server enable | Launch gate still closed | `hasNewLaunch`, `app_status.status`, `launch_date`, `hasActivatedLaunch` |
 | Tab stuck on after a server disable | Last disk snapshot, fetch failing | `system_feature_flags.json`; a failed fetch does not clear flags |
 | Flag flipped on the server, app still old | Push not received in foreground, or app not resumed | FCM `system_config_updated`, or background the app for 5+ minutes and reopen |
@@ -208,10 +245,13 @@ services/System/system.service.ts     GET /system/config
 stores/systemStore.ts                 fetch, disk cache, launch version files
 hooks/useFeatureFlag.ts               flag && launch gate
 utils/launchWindow.ts                 isLaunchWindowOpen
+utils/appVersion.ts                   isVersionLower for the store prompt
 app/(app)/_layout.tsx                 tab href gating
 app/(app)/home/index.tsx              LaunchBanner
 app/(app)/home/launch.tsx             locked / celebrate / unlocked
-app/_layout.tsx                       FCM topic + refetch
+app/_layout.tsx                       FCM topic + refetch, AppUpdatePrompt
+components/AppUpdate/AppUpdatePrompt.tsx  store badge, Close, fallback URLs
+hooks/Auth/useAuthHandler.ts          fetchSystemConfig after Firebase sign-in
 config/featureFlags.ts                binaryFeatureFlags
 app.config.ts                         extra.PILOT_BUILD, fmt plugin
 eas.json                              per-profile PILOT_BUILD and Xcode image

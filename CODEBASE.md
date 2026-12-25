@@ -30,7 +30,7 @@ Everything boots here. Two layers:
 
 Handles **auth state routing**, **FCM push notifications**, and the **root Stack navigator**.
 
-FCM registration subscribes the device to the `system-config` topic and refetches `GET /system/config` (public; works signed out) after a random 0–20s delay when a foreground message has `data.type === "system_config_updated"`. Background messages are logged; the app refetches config on resume if the last fetch is older than 5 minutes. See `docs/FEATURE_FLAGS.md`.
+FCM registration subscribes the device to the `system-config` topic and refetches `GET /system/config` (public; works signed out) after a random 0–5s delay when a foreground message has `data.type === "system_config_updated"`. Background messages are logged; the app refetches config on resume if the last fetch is older than 5 minutes. `AppUpdatePrompt` sits on the root layout and uses `app_version` from that same config. See `docs/FEATURE_FLAGS.md`.
 
 #### Auth routing (`useEffect` on `authLoaded`, `firebaseUser`, `user`, `isGuest`)
 
@@ -230,9 +230,21 @@ Cell Leader, Zone Leader, and Cell Core may delete only a strictly lower rank, a
 
 **Attendance.** `AttendanceTabContent` takes `cellId` and loads its own queries. Cell-wide stats run only when `canManageCell`. "My attendance" uses `fetchPersonSessionAttendance` against the loaded sessions. `cells.getAttendanceStatsByPerson` remains in `utils/endpoints.ts` and has no caller.
 
+The date shortcuts (All, Last Month, Current Month, Last 90 Days, Year To Date) and the start/end pickers filter `sessions` by `meeting_date`. A session is kept when it is not `isBefore` the start and not `isAfter` the end, so the bounds themselves stay in range. "My attendance" is recomputed from that filtered list and the person-session map. The filter is local. It does not refetch.
+
+**Cell Analytics** shows when `canManageCell` and `memberStats` is truthy. The stats query is `useCellAttendanceStatsQuery(cellId, canManageCell)`. `AnalyticsPanel` receives those stats plus the **filtered** sessions and the cell roster:
+
+| Piece | Source |
+|-------|--------|
+| Member cards, overall member average, member count | `GET` cell attendance stats. The date filter does not change these rows |
+| Session trend, average members per session, guest total, session count, session cards | The filtered session list |
+| Role badge on a member card | Roster flags, in order: `is_cell_leader`, `is_zone_leader`, `is_core`, else member |
+
+`attendance_rate` from the API is treated as a 0–1 ratio when the value is `<= 1`, otherwise as an already-scaled percent. A member card opens `/(app)/profile/[id]` with `backPath` set to the cell profile. Cell Analytics starts expanded only when `canManageCell` is already true on the first render (`useState(canManageCell)`). My attendance starts expanded.
+
 The profile screen is already a `ScrollView`. The attendance tab is a `View` inside it. A second `ScrollView` there kept the lists from scrolling with the page.
 
-Self check-in and the leader attendance toggle call `invalidateCellAttendanceQueries`: `cell-sessions`, `cell-session`, `cell-attendance-stats`, and `person-session-attendance`. Profile pull-to-refresh does the same. A check-in that only refreshed the session list left this tab on the previous counts.
+Self check-in and the leader attendance toggle call `invalidateCellAttendanceQueries`: `cell-sessions`, `cell-session`, `cell-attendance-stats`, `person-cell-attendance-stats`, and `person-session-attendance`. No hook currently reads `person-cell-attendance-stats`. Profile pull-to-refresh does the same. A check-in that only refreshed the session list left this tab on the previous counts.
 
 ---
 
@@ -639,7 +651,7 @@ npx expo run:android --device   # or ios
 
 See `README.md` for EAS builds, Play Store signing, and deployment.
 
-See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See `docs/PHONE_NUMBERS.md` for the stored phone format and `docs/CALENDAR_DATES.md` for picker dates.
+See `docs/FEATURE_FLAGS.md` for server feature flags, the launch window, config fetch timing, and the store-update prompt. See `docs/PHONE_NUMBERS.md` for the stored phone format and `docs/CALENDAR_DATES.md` for picker dates.
 
 ---
 
@@ -665,5 +677,7 @@ See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See 
 | Claim or create an account | `docs/CLAIM_ACCOUNT.md` |
 | Home address on a profile | `app/(app)/profile/[id].tsx` (`canSeeAddress`), `PeopleHomeAddress` in `defineAbilityFor` |
 | District cell list | `app/(app)/cells/index.tsx` (`showDistrictTab`) |
-| Leaders video or Share | `utils/vimeo.ts`, `components/Leaders/ViewResourceDialog.tsx` |
+| Leaders video or Share | `utils/vimeo.ts`, `components/Resources/ViewResourceDialog.tsx` |
+| Store update prompt | `components/AppUpdate/AppUpdatePrompt.tsx`, `utils/appVersion.ts`, `docs/FEATURE_FLAGS.md` |
+| Cell analytics date filter | `components/Cells/Attendance/AttendanceTabContent.tsx`, `components/Cells/Analytics/` |
 | Expo SDK upgrade (53 → 54) | `docs/SDK_54_UPGRADE.md` |
