@@ -5,7 +5,7 @@ import { useSystemStore } from "@/stores/systemStore";
 import { defineAbilityFor, Role } from "@/utils/casl/defineAbilityFor";
 import { apiEndpoints } from "@/utils/endpoints";
 import { secureFetch } from "@/utils/secureFetch";
-import { FirebaseAuthTypes } from "@react-native-firebase/auth";
+import { FirebaseAuthTypes, getAuth } from "@react-native-firebase/auth";
 
 export const handleAuthStateChange = async (
 	firebaseUser: FirebaseAuthTypes.User | null,
@@ -69,23 +69,34 @@ export const handleAuthStateChange = async (
 	} catch (error) {
 		// ADd toast
 		console.error("Failed to fetch person:", error);
-  } finally {
-    let person: Person =
-      appUser?.person ?? <Person>{ id: 0, roles: [Role.NONE] };
+	}
 
-    const ability = defineAbilityFor(person);
-    set({
-      firebaseUser: firebaseUser,
-      user: appUser,
-      isAuthenticated: !!appUser.person, // only true if profile is complete
-      isGuest: false, // Clear guest state when user authenticates
-      isLoading: false,
-      authLoaded: true,
-      ability: ability,
-    });
+	// Sign-out or another account can finish while this lookup is in flight.
+	// Applying that late result would restore the previous user after logout,
+	// or show that user's profile while the next account is signed in.
+	if (getAuth().currentUser?.uid !== firebaseUser.uid) {
+		console.log(
+			"Ignoring stale person lookup for uid:",
+			firebaseUser.uid,
+		);
+		return;
+	}
 
-    // Fetch system config in the background. Tabs already render from
-    // last-known flags on disk; this silently refreshes them from the API.
-    useSystemStore.getState().fetchSystemConfig();
-  }
+	let person: Person =
+		appUser?.person ?? <Person>{ id: 0, roles: [Role.NONE] };
+
+	const ability = defineAbilityFor(person);
+	set({
+		firebaseUser: firebaseUser,
+		user: appUser,
+		isAuthenticated: !!appUser.person, // only true if profile is complete
+		isGuest: false, // Clear guest state when user authenticates
+		isLoading: false,
+		authLoaded: true,
+		ability: ability,
+	});
+
+	// Fetch system config in the background. Tabs already render from
+	// last-known flags on disk; this silently refreshes them from the API.
+	useSystemStore.getState().fetchSystemConfig();
 };
