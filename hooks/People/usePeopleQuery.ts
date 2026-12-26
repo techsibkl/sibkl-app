@@ -6,9 +6,31 @@ import {
 	fetchPersonById,
 } from "@/services/Person/person.service";
 import { MaskedPerson, Person } from "@/services/Person/person.type";
-import { PeoplePaginatedParams } from "@/types/PeoplePaginated.type";
+import {
+	PeoplePaginatedParams,
+	PeoplePaginatedResponse,
+} from "@/types/PeoplePaginated.type";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+
+/**
+ * GET /people/paginated reports `meta.total` as the matching record count.
+ * Advance only while the loaded window is still short of that count.
+ */
+export function getNextPeoplePageParam(
+	lastPage: PeoplePaginatedResponse,
+): number | undefined {
+	const page = Number(lastPage?.meta?.page);
+	const pageSize = Number(lastPage?.meta?.pageSize);
+	const total = Number(lastPage?.meta?.total);
+	if (!Number.isFinite(page) || page < 1) return undefined;
+	if (!Number.isFinite(pageSize) || pageSize < 1) return undefined;
+	if (!Number.isFinite(total) || total < 0) return undefined;
+	if (!Array.isArray(lastPage.data) || lastPage.data.length === 0) {
+		return undefined;
+	}
+	return page * pageSize < total ? page + 1 : undefined;
+}
 
 export const usePeopleQuery = () => {
 	return useQuery<Person[]>({
@@ -25,10 +47,7 @@ export const usePeoplePaginatedQuery = (
 		queryFn: ({ pageParam = 1 }) =>
 			fetchPeoplePaginated({ ...params, page: pageParam }),
 		initialPageParam: 1,
-		getNextPageParam: (lastPage) => {
-			const { page, total } = lastPage.meta;
-			return page < total ? page + 1 : undefined;
-		},
+		getNextPageParam: (lastPage) => getNextPeoplePageParam(lastPage),
 	});
 
 	// Flatten all pages into a single array
