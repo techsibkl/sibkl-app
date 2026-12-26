@@ -12,10 +12,10 @@ export type PeoplePaginatedParams = {
 };
 
 export type PeoplePaginatedMeta = {
+	/** Matching record count from GET /people/paginated. */
 	total: number;
 	page: number;
 	pageSize: number;
-	totalPages: number;
 };
 
 export type PeoplePaginatedResponse = {
