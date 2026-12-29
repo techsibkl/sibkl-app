@@ -31,6 +31,7 @@ export type AuthState = {
 	privacyConsentError: string | null;
 	setFirebaseUser: (firebaseUser: FirebaseAuthTypes.User | null) => void;
 	loadPrivacyConsent: () => Promise<void>;
+	refreshAuthUser: () => Promise<void>;
 	setUser: (user: AppUser | null) => void;
 	signIn: (
 		email: string,
@@ -48,6 +49,7 @@ export type AuthState = {
 let personRefresh: Promise<void> | null = null;
 let personRefreshBlockedUntil = 0;
 let privacyConsentLoad: Promise<void> | null = null;
+let authStateUnsubscribe: (() => void) | undefined;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
 	firebaseUser: null,
@@ -126,11 +128,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			}
 
 			// 4. Build appUser object
+			const person = resPerson.data as Person;
 			const appUser: AppUser = {
 				uid: firebaseUser.uid,
 				email: firebaseUser.email ?? "",
-				people_id: resPerson.data.people_id,
-				person: resPerson.data as Person,
+				people_id: person.id,
+				person,
 			};
 
 			set({
@@ -164,6 +167,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			privacyConsentError: null,
 			isLoading: false,
 		});
+	},
+
+	refreshAuthUser: async () => {
+		await handleAuthStateChange(get().firebaseUser, set);
 	},
 
 	loadPrivacyConsent: () => {
@@ -261,9 +268,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 	},
 
 	init: () => {
+		authStateUnsubscribe?.();
 		set({ authLoaded: false, isGuest: false });
-		onAuthStateChanged(getAuth(), async (firebaseUser) =>
-			handleAuthStateChange(firebaseUser, set),
+		authStateUnsubscribe = onAuthStateChanged(
+			getAuth(),
+			async (firebaseUser) => handleAuthStateChange(firebaseUser, set),
 		);
 	},
 }));
