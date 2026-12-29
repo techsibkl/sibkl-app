@@ -50,7 +50,7 @@ const groupedCompleteProfileFields = completeProfileFields.reduce(
 const Page = () => {
 	const { pendingSignUp } = useSignUpStore();
 	const authStore = useAuthStore();
-	const { signUp, user: appUser } = authStore;
+	const { signUp, refreshAuthUser, user: appUser } = authStore;
 	const { selectedProfile } = useClaimStore();
 	const { bottom } = useSafeAreaInsets();
 	const { claimedPeopleId } = useLocalSearchParams();
@@ -168,7 +168,7 @@ const Page = () => {
 						type: "success",
 						text1: "Profile updated!",
 					});
-					authStore.init();
+					await refreshAuthUser();
 				} else {
 					Toast.show({
 						type: "error",
@@ -195,7 +195,7 @@ const Page = () => {
 				});
 				return;
 			}
-			authStore.init();
+			await refreshAuthUser();
 		}
 	};
 
