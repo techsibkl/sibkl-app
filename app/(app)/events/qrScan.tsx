@@ -1,8 +1,11 @@
 import { useEventCheckInMutation } from "@/hooks/Event/useEventCheckInMutation";
+import { useEventQuery } from "@/hooks/Event/useEventQuery";
+import { useMyEventRegistrationsQuery } from "@/hooks/Event/useMyEventRegistrationsQuery";
+import { isEventCheckInOpen } from "@/utils/eventRegistrationGates";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
 import { CheckIcon } from "lucide-react-native";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
@@ -32,6 +35,22 @@ export default function EventQrScan() {
 		? participantId[0]
 		: participantId;
 
+	const { data: event, isPending: eventPending } =
+		useEventQuery(resolvedEventId);
+	const { data: myRegistrations = [], isPending: registrationsPending } =
+		useMyEventRegistrationsQuery();
+	const myParticipantId = useMemo(() => {
+		const registration = myRegistrations.find(
+			(item) => String(item.event.id) === String(resolvedEventId),
+		);
+		return registration?.participant?.id;
+	}, [myRegistrations, resolvedEventId]);
+	const checkInReady =
+		!eventPending &&
+		!registrationsPending &&
+		!!event &&
+		myParticipantId != null;
+
 	const { mutateAsync: checkIn } = useEventCheckInMutation(
 		resolvedEventId ?? "",
 	);
@@ -48,11 +67,7 @@ export default function EventQrScan() {
 
 	const handleScan = useCallback(
 		async ({ data }: { data: string }) => {
-			if (
-				scanState !== "idle" ||
-				!resolvedEventId ||
-				!resolvedParticipantId
-			) {
+			if (scanState !== "idle" || !resolvedEventId || !checkInReady) {
 				return;
 			}
 
@@ -62,9 +77,24 @@ export default function EventQrScan() {
 				return;
 			}
 
+			if (!event || !isEventCheckInOpen(event)) {
+				setMessage("Check-in is not open for this event.");
+				setScanState("error");
+				return;
+			}
+
+			if (
+				resolvedParticipantId &&
+				String(resolvedParticipantId) !== String(myParticipantId)
+			) {
+				setMessage("You can only check in your own registration.");
+				setScanState("error");
+				return;
+			}
+
 			setScanState("loading");
 			try {
-				await checkIn(resolvedParticipantId);
+				await checkIn(myParticipantId!);
 				setMessage("Checked in successfully!");
 				setScanState("success");
 			} catch (err: any) {
@@ -74,7 +104,15 @@ export default function EventQrScan() {
 				setScanState("error");
 			}
 		},
-		[scanState, resolvedEventId, resolvedParticipantId, checkIn],
+		[
+			scanState,
+			resolvedEventId,
+			resolvedParticipantId,
+			checkIn,
+			checkInReady,
+			event,
+			myParticipantId,
+		],
 	);
 
 	const handleReset = () => {
@@ -151,7 +189,9 @@ export default function EventQrScan() {
 				style={{ width, height }}
 				facing="back"
 				barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-				onBarcodeScanned={scanState === "idle" ? handleScan : undefined}
+				onBarcodeScanned={
+					scanState === "idle" && checkInReady ? handleScan : undefined
+				}
 			/>
 
 			<SafeAreaView
@@ -175,7 +215,11 @@ export default function EventQrScan() {
 			<View className="absolute bottom-0 left-0 right-0 z-10 px-6 pt-6 pb-12 items-center gap-4">
 				{scanState === "idle" && (
 					<Text className="text-white/70 text-sm text-center leading-5">
-						Point your camera at the event QR code
+						{registrationsPending || eventPending
+							? "Checking your registration..."
+							: myParticipantId == null
+								? "You are not registered for this event."
+								: "Point your camera at the event QR code"}
 					</Text>
 				)}
 
