@@ -7,6 +7,7 @@ import { apiEndpoints } from "@/utils/endpoints";
 import { secureFetch } from "@/utils/secureFetch";
 import {
 	createUserWithEmailAndPassword,
+	deleteUser,
 	getAuth,
 } from "@react-native-firebase/auth";
 import { useQueryClient } from "@tanstack/react-query";
@@ -110,7 +111,25 @@ const Page = () => {
 				router.replace("/(auth)/complete-profile");
 				return;
 			}
-			await createUserAndGoToCompleteProfile(personId);
+			try {
+				await createUserAndGoToCompleteProfile(personId);
+			} catch (linkError) {
+				// Firebase user exists but the directory link did not commit.
+				// Staying signed in routes to complete-profile without claim
+				// context and can create a duplicate person on save.
+				const firebaseUser = getAuth().currentUser;
+				if (firebaseUser) {
+					try {
+						await deleteUser(firebaseUser);
+					} catch (rollbackError) {
+						console.error(
+							"Failed to roll back Firebase user after claim link error:",
+							rollbackError,
+						);
+					}
+				}
+				throw linkError;
+			}
 		} catch (err: any) {
 			if (err.code === "auth/email-already-in-use") {
 				Alert.alert(
