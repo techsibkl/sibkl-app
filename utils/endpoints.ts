@@ -80,6 +80,8 @@ export const apiEndpoints = {
 			cellId: number | string,
 			peopleId: number | string,
 		) => _endpoint(`cells/${cellId}/attendance/stats/${peopleId}`),
+		getAttendanceForPerson: (peopleId: number | string) =>
+			_endpoint(`cells/attendance/person/${peopleId}`),
 		createSession: (cellId: number | string) =>
 			_endpoint(`cells/${cellId}/create-cell-session`),
 		signInToSession: (cellId: number | string) =>

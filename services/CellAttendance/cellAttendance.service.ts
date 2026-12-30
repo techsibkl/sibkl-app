@@ -7,6 +7,7 @@ import {
   CellSession,
   CellSessionDetail,
   CellSessionMember,
+  PersonAttendanceRecord,
 } from "./cellAttendance.type";
 
 export const signInToCellSession = async (
@@ -156,6 +157,29 @@ export const closeCellSession = async (
 	);
 	const json: ReturnVal = await response.json();
 	if (!json.success) throw json;
+};
+
+export const fetchPersonAttendanceHistory = async (
+	peopleId: number,
+): Promise<PersonAttendanceRecord[]> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.getAttendanceForPerson(peopleId),
+	);
+	const json: ReturnVal = await response.json();
+	if (!json.success) throw json;
+	const rows = Array.isArray(json.data) ? json.data : [];
+	return rows.map((item: PersonAttendanceRecord) => ({
+		id: Number(item.id),
+		attendance_id: Number(item.attendance_id),
+		checked_in_at: item.checked_in_at ?? "",
+		is_present: Number(item.is_present ?? 0),
+		meeting_date: item.meeting_date,
+		cell_id: Number(item.cell_id),
+		session_status: item.session_status,
+		cell_name: item.cell_name,
+		total_members: Number(item.total_members ?? 0),
+		total_attended: Number(item.total_attended ?? 0),
+	}));
 };
 
 export const fetchCellAttendanceStats = async (

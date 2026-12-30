@@ -6,6 +6,7 @@ type Props = {
   sessionsAttended: number;
   totalSessions: number;
   attendanceRate: number;
+  rateKnown?: boolean;
 };
 
 const toAttendancePercent = (rate: number) => {
@@ -17,6 +18,7 @@ export default function MyAttendanceSummary({
   sessionsAttended,
   totalSessions,
   attendanceRate,
+  rateKnown = true,
 }: Props) {
   const attendancePercent = toAttendancePercent(attendanceRate);
 
@@ -33,14 +35,16 @@ export default function MyAttendanceSummary({
         <View className="flex-1 bg-gray-50 rounded-lg px-3 py-2">
           <Text className="text-xs text-gray-500 mb-1">Sessions Attended</Text>
           <Text className="text-xl font-bold text-gray-900">
-            {sessionsAttended}/{totalSessions}
+            {rateKnown
+              ? `${sessionsAttended}/${totalSessions}`
+              : String(sessionsAttended)}
           </Text>
         </View>
 
         <View className="flex-1 bg-gray-50 rounded-lg px-3 py-2">
           <Text className="text-xs text-gray-500 mb-1">Attendance Rate</Text>
           <Text className="text-xl font-bold text-gray-900">
-            {attendancePercent}%
+            {rateKnown ? `${attendancePercent}%` : "—"}
           </Text>
         </View>
       </View>

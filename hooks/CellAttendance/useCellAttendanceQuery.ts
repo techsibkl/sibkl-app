@@ -8,6 +8,7 @@ import {
   fetchCellAttendanceStats,
   fetchCellSessionById,
   fetchCellSessions,
+  fetchPersonAttendanceHistory,
   fetchPersonSessionAttendance,
 } from "@/services/CellAttendance/cellAttendance.service";
 import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
@@ -19,11 +20,11 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 
-export const useCellSessionsQuery = (cellId: number) => {
+export const useCellSessionsQuery = (cellId: number, enabled = true) => {
 	return useQuery({
 		queryKey: ["cell-sessions", cellId],
 		queryFn: () => fetchCellSessions(cellId),
-		enabled: !!cellId,
+		enabled: !!cellId && enabled,
 		retry: (failureCount, error: any) => {
 			if (error?.status === 401 || error?.status === 403) return false;
 			return failureCount < 3;
@@ -70,7 +71,25 @@ export function invalidateCellAttendanceQueries(
 	queryClient.invalidateQueries({
 		queryKey: ["person-session-attendance", cellId],
 	});
+	queryClient.invalidateQueries({
+		queryKey: ["person-attendance-history"],
+	});
 }
+
+export const usePersonAttendanceHistoryQuery = (
+	peopleId: number,
+	enabled = true,
+) => {
+	return useQuery({
+		queryKey: ["person-attendance-history", peopleId],
+		queryFn: () => fetchPersonAttendanceHistory(peopleId),
+		enabled: !!peopleId && peopleId > 0 && enabled,
+		retry: (failureCount, error: any) => {
+			if (error?.status === 401 || error?.status === 403) return false;
+			return failureCount < 3;
+		},
+	});
+};
 
 export const usePersonSessionAttendanceQuery = (
 	cellId: number,
