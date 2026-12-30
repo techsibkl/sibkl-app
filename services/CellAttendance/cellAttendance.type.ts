@@ -45,3 +45,17 @@ export type CellAttendanceStat = {
   total_sessions: number;
   attendance_rate: number;
 };
+
+/** One check-in row from GET /cells/attendance/person/:people_id. */
+export type PersonAttendanceRecord = {
+  id: number;
+  attendance_id: number;
+  checked_in_at: string;
+  is_present: number;
+  meeting_date: string;
+  cell_id: number;
+  session_status?: CellSessionStatus;
+  cell_name?: string;
+  total_members: number;
+  total_attended: number;
+};

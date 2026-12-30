@@ -5,9 +5,14 @@ import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
 import {
 	useCellAttendanceStatsQuery,
 	useCellSessionsQuery,
+	usePersonAttendanceHistoryQuery,
 	usePersonSessionAttendanceQuery,
 } from "@/hooks/CellAttendance/useCellAttendanceQuery";
-import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
+import {
+	CellSession,
+	PersonAttendanceRecord,
+} from "@/services/CellAttendance/cellAttendance.type";
+import { subject } from "@casl/ability";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
 	endOfMonth,
@@ -67,27 +72,83 @@ type Props = {
 	cellId: number;
 };
 
+const sessionsFromAttendanceHistory = (
+	records: PersonAttendanceRecord[],
+	cellId: number,
+): CellSession[] =>
+	records
+		.filter((record) => Number(record.cell_id) === cellId)
+		.map((record) => ({
+			id: record.attendance_id,
+			cell_id: record.cell_id,
+			meeting_date: record.meeting_date,
+			created_by: 0,
+			created_at: record.checked_in_at,
+			updated_at: record.checked_in_at,
+			attendee_count: record.total_attended,
+			member_count: record.total_attended,
+			guest_count: 0,
+			total_members: record.total_members,
+			status: record.session_status ?? "closed",
+		}));
+
 export default function AttendanceTabContent({ cellId }: Props) {
-	const { personId, canManageCell } = useCellAccess(cellId);
+	const { ability, personId, canManageCell } = useCellAccess(cellId);
+	const canReadCellSessions = ability.can(
+		"read",
+		subject("CellSession", { cell_id: cellId }),
+	);
 	const { data: cell } = useSingleCellQuery(cellId);
-	const { data: sessions = [], isLoading: isSessionsLoading } =
-		useCellSessionsQuery(cellId);
+	const {
+		data: listedSessions = [],
+		isLoading: isSessionsLoading,
+		isError: isSessionsError,
+	} = useCellSessionsQuery(cellId, canReadCellSessions);
+	const {
+		data: attendanceHistory = [],
+		isLoading: isHistoryLoading,
+		isError: isHistoryError,
+	} = usePersonAttendanceHistoryQuery(
+		personId ?? -1,
+		!canReadCellSessions,
+	);
+	const historySessions = useMemo(
+		() => sessionsFromAttendanceHistory(attendanceHistory, cellId),
+		[attendanceHistory, cellId],
+	);
+	const sessions = canReadCellSessions ? listedSessions : historySessions;
 	const {
 		data: memberStats = [],
 		isLoading: isMemberStatsLoading,
 	} = useCellAttendanceStatsQuery(cellId, canManageCell);
 	const {
-		data: mySessionAttendance = {},
+		data: listedAttendance = {},
 		isLoading: isSessionAttendanceLoading,
 	} = usePersonSessionAttendanceQuery(
 		cellId,
-		sessions,
+		listedSessions,
 		personId ?? -1,
-		true,
+		canReadCellSessions,
 	);
+	const mySessionAttendance = useMemo(() => {
+		if (canReadCellSessions) return listedAttendance;
+		return Object.fromEntries(
+			attendanceHistory
+				.filter((record) => Number(record.cell_id) === cellId)
+				.map((record) => [
+					record.attendance_id,
+					Number(record.is_present) === 1,
+				]),
+		);
+	}, [canReadCellSessions, listedAttendance, attendanceHistory, cellId]);
 	const isLoadingPersonStats =
-		isSessionAttendanceLoading ||
+		(canReadCellSessions
+			? isSessionsLoading || isSessionAttendanceLoading
+			: isHistoryLoading) ||
 		(canManageCell && isMemberStatsLoading);
+	const attendanceLoadFailed = canReadCellSessions
+		? isSessionsError
+		: isHistoryError;
 	const [cellAttendanceExpanded, setCellAttendanceExpanded] =
 		useState(canManageCell);
 	const [myAttendanceExpanded, setMyAttendanceExpanded] = useState(true);
@@ -136,8 +197,11 @@ export default function AttendanceTabContent({ cellId }: Props) {
 			sessions_attended: sessionsAttended,
 			total_sessions: totalSessions,
 			attendance_rate: attendanceRate,
+			// Members can only load sessions they checked into, so a rate
+			// against that list would always read 100%.
+			rateKnown: canReadCellSessions,
 		};
-	}, [filteredSessions, mySessionAttendance]);
+	}, [filteredSessions, mySessionAttendance, canReadCellSessions]);
 
 	const hasActiveDateFilter = !!(startDate || endDate);
 
@@ -290,12 +354,9 @@ export default function AttendanceTabContent({ cellId }: Props) {
 							</Text>
 							{myStats && (
 								<Text className="text-xs text-gray-400 mt-0.5">
-									{myStats.sessions_attended}/
-									{myStats.total_sessions} sessions ·{" "}
-									{Math.round(
-										myStats.attendance_rate * 100,
-									)}
-									%
+									{myStats.rateKnown
+										? `${myStats.sessions_attended}/${myStats.total_sessions} sessions · ${Math.round(myStats.attendance_rate * 100)}%`
+										: `${myStats.sessions_attended} check-in${myStats.sessions_attended === 1 ? "" : "s"}`}
 								</Text>
 							)}
 						</View>
@@ -324,26 +385,32 @@ export default function AttendanceTabContent({ cellId }: Props) {
 										attendanceRate={
 											myStats.attendance_rate ?? 0
 										}
+										rateKnown={myStats.rateKnown}
 									/>
 								</View>
 							)}
 							<Text className="text-sm font-semibold text-gray-700 mb-3">
 								Session History
 							</Text>
-							<AttendanceSessionsList
-								sessions={filteredSessions}
-								myAttendanceMap={mySessionAttendance}
-								emptyMessage={
-									sessions.length === 0
-										? "No history of attendance"
-										: "No sessions in this date range"
-								}
-								isLoading={
-									isSessionsLoading ||
-									(sessions.length > 0 &&
-										isLoadingPersonStats)
-								}
-							/>
+							{attendanceLoadFailed ? (
+								<Text className="text-sm text-red-600 text-center py-4">
+									Couldn&apos;t load your attendance. Pull to
+									refresh and try again.
+								</Text>
+							) : (
+								<AttendanceSessionsList
+									sessions={filteredSessions}
+									myAttendanceMap={mySessionAttendance}
+									emptyMessage={
+										sessions.length === 0
+											? canReadCellSessions
+												? "No history of attendance"
+												: "No check-ins recorded for this cell yet"
+											: "No sessions in this date range"
+									}
+									isLoading={isLoadingPersonStats}
+								/>
+							)}
 						</View>
 					)}
 				</View>
