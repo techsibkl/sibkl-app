@@ -124,10 +124,16 @@ export default function DeleteAccountScreen() {
 					onPress: async () => {
 						setIsLoading(true);
 						try {
-							// Call backend to delete user from database and Firebase
-							await deleteAccount();
+							const result = await deleteAccount();
+							if (!result.success) {
+								Alert.alert(
+									"Error",
+									result.message ||
+										"Could not delete your account. Please try again.",
+								);
+								return;
+							}
 
-							// Delete Firebase auth user locally
 							const currentUser = auth.currentUser;
 							if (currentUser) {
 								await deleteUser(currentUser);
