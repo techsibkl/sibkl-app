@@ -167,7 +167,9 @@ Each tab folder has `_layout.tsx` (Stack + headers) and `index.tsx` (main screen
 | `_layout.tsx` | Stack: `index` only (profile moved to `(app)/profile/[id]`) |
 | `index.tsx` | Searchable paginated people list |
 
-Uses `usePeoplePaginatedQuery` (infinite scroll). Row tap → `/(app)/profile/[id]` with optional `backPath`.
+Uses `usePeoplePaginatedQuery` (infinite scroll, page size 50, search debounced 600ms, sort `created_at` DESC). Row tap → `/(app)/profile/[id]` with optional `backPath`.
+
+`getNextPageParam` asks for the next page while `meta.page < meta.total`. The response type also has `meta.totalPages`, and this hook does not read it. The Follow-up assign picker calls `fetchPeoplePaginated({ pageSize: 500 })` once instead of this infinite query.
 
 Guest users see limited UI (handled in screen + CASL).
 
@@ -181,8 +183,8 @@ Guest users see limited UI (handled in screen + CASL).
 | `index.tsx` | All, My Cells, and District (pastors and district admins) |
 | `profile/[id].tsx` | Members, attendance, announcements |
 | `scanner.tsx` | Camera permission, then routes to `qrScan` (flag `cellAttendance`) |
-| `qrScan.tsx` | Session check-in scan |
-| `sessions/` | Session list and one session |
+| `qrScan.tsx` | Session check-in scan. The QR payload is the session id |
+| `sessions/` | Session list and one session. Create and the session screen encode that same id |
 
 **My Cells** lists memberships whose `member_status` is `ACTIVE`. `PENDING` stays on All with a badge (optimistic local ids plus the person payload). Check-in is blocked for `PENDING`, `REJECTED`, and `REMOVED` (`utils/cellMembership.ts`).
 
@@ -230,6 +232,8 @@ Cell Leader, Zone Leader, and Cell Core may delete only a strictly lower rank, a
 
 **Attendance.** `AttendanceTabContent` takes `cellId` and loads its own queries. Cell-wide stats run only when `canManageCell`. "My attendance" uses `fetchPersonSessionAttendance` against the loaded sessions. `cells.getAttendanceStatsByPerson` remains in `utils/endpoints.ts` and has no caller.
 
+Self scan posts the scanned string as `attendance_id` to `sign-in-to-session`. That string is the session id, not the cell id. Event check-in is the other contract: the payload must equal the event id. Join, QR create, client prechecks, and error codes are in `docs/CELL_ATTENDANCE.md`.
+
 The profile screen is already a `ScrollView`. The attendance tab is a `View` inside it. A second `ScrollView` there kept the lists from scrolling with the page.
 
 Self check-in and the leader attendance toggle call `invalidateCellAttendanceQueries`: `cell-sessions`, `cell-session`, `cell-attendance-stats`, and `person-session-attendance`. Profile pull-to-refresh does the same. A check-in that only refreshed the session list left this tab on the previous counts.
@@ -268,7 +272,7 @@ Custom field type `date` uses the shared calendar picker and saves `YYYY-MM-DD` 
 | `_layout.tsx` | Stack: `index` |
 | `index.tsx` | Follow-up flows — filter by status, flow, assignee |
 
-Uses `useFlowsQuery`, `usePeopleFlowQuery`. Supports `flow_id` and `isMeMode` URL params.
+Uses `useFlowsQuery`, `usePeopleFlowQuery`, and `usePeopleFlowAllQuery`. URL params are `flow_id` and `assignmentFilter` (`district` \| `cell` \| `me`). `assignmentFilter` is applied only when `flow_id` is also set. `isMeMode` is not read. List load, the assignment toggle, step actions, and WhatsApp templates are in `docs/FOLLOW_UP.md`.
 
 Components: `FlowSelect`, `StatusTabs`, `PeopleFlowAssignedList`, action dialogs.
 
@@ -320,7 +324,9 @@ All sub-screens use `SharedHeader` with `isPop`.
 | File | Role |
 |------|------|
 | `_layout.tsx` | Stack: `index`, header “All Announcements” with back |
-| `index.tsx` | Full searchable announcement list |
+| `index.tsx` | Full searchable announcement list. `announcement_id` scrolls that card into view after 500ms |
+
+Home shows pinned announcements only. The full list searches title and description on the client.
 
 ---
 
@@ -329,7 +335,9 @@ All sub-screens use `SharedHeader` with `isPop`.
 | File | Role |
 |------|------|
 | `_layout.tsx` | Stack: `index`, header “All Notifications” with back |
-| `index.tsx` | Full list with filter (all / unread / closed) |
+| `index.tsx` | Full list. Search is live. `filter` state exists (`all` / `unread` / `closed`) and no control changes it, so the screen always uses `all`, which hides rows with `closed_at` |
+
+Home shows the first five rows in API order. Tap routes and the unused mark-read APIs are in `docs/NOTIFICATIONS.md`. FCM registration is separate from this list.
 
 ---
 
@@ -340,7 +348,7 @@ Registered in **root** `app/_layout.tsx`, not only as a hidden tab.
 | File | Role |
 |------|------|
 | `_layout.tsx` | Stack: `[id]` with custom back via `backPath` param |
-| `[id].tsx` | Any person’s profile — info, cells, notes tabs |
+| `[id].tsx` | Any person’s profile — info, cells, notes, and a Flows placeholder (`Flows Coming Soon`) |
 
 Navigate: `router.push({ pathname: "/(app)/profile/[id]", params: { id, backPath } })`.
 
@@ -639,7 +647,7 @@ npx expo run:android --device   # or ios
 
 See `README.md` for EAS builds, Play Store signing, and deployment.
 
-See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See `docs/PHONE_NUMBERS.md` for the stored phone format and `docs/CALENDAR_DATES.md` for picker dates.
+See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See `docs/PHONE_NUMBERS.md` for the stored phone format and `docs/CALENDAR_DATES.md` for picker dates. Follow-up, in-app notifications, and cell QR check-in are in `docs/FOLLOW_UP.md`, `docs/NOTIFICATIONS.md`, and `docs/CELL_ATTENDANCE.md`.
 
 ---
 
@@ -655,7 +663,9 @@ See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See 
 | Permissions | `utils/casl/defineAbilityFor.ts` |
 | Stale roles after an admin change | `X-Person-Revision` in `utils/secureFetch.ts`, `authStore.refreshPerson` |
 | Zone leader cell access | `hooks/Cell/useCellAccess.ts`, `defineAbilityFor` (`zone_leader_of_cell_ids`) |
-| Push notifications | `app/_layout.tsx` FCM setup, `User/user.service` token, topic `system-config` |
+| Push notifications | `app/_layout.tsx` FCM setup, `User/user.service` token, topic `system-config`. In-app list: `docs/NOTIFICATIONS.md` |
+| Follow-up list, assign, WhatsApp | `docs/FOLLOW_UP.md` |
+| Cell session QR and check-in | `docs/CELL_ATTENDANCE.md` |
 | Top bar title / back | Domain `_layout.tsx` + `SharedHeader` |
 | Bottom navbar | `(app)/_layout.tsx` only |
 | Show or hide a feature | `hooks/useFeatureFlag.ts`, `docs/FEATURE_FLAGS.md` |

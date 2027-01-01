@@ -7,6 +7,10 @@
 - [docs/PHONE_NUMBERS.md](./docs/PHONE_NUMBERS.md) — stored phone format for profile and events
 - [docs/CALENDAR_DATES.md](./docs/CALENDAR_DATES.md) — picker dates saved as `YYYY-MM-DD`
 - [docs/CLAIM_ACCOUNT.md](./docs/CLAIM_ACCOUNT.md) — email verification, profile suggestions, and linking an existing person
+- [docs/FOLLOW_UP.md](./docs/FOLLOW_UP.md) — Follow-up list, assignment filters, step actions, and WhatsApp templates
+- [docs/NOTIFICATIONS.md](./docs/NOTIFICATIONS.md) — in-app notification list versus FCM push
+- [docs/CELL_ATTENDANCE.md](./docs/CELL_ATTENDANCE.md) — cell session QR, self check-in, and membership blocks
+- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — stack, auth lifecycle, and API map
 
 ## Setup
 
