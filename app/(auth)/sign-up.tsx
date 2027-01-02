@@ -1,5 +1,5 @@
 import PulsingLogo from "@/components/shared/PulsingLogo";
-import { inputPadding } from "@/constants/const_styles";
+import { inputPaddingComfort } from "@/constants/const_styles";
 import {
 	EMAIL_ALREADY_REGISTERED,
 	sendEmailOTP,
@@ -99,11 +99,11 @@ const Page = () => {
 			</View>
 			<View className="bg-background py-10 px-6 rounded-t-[30px] h-full">
 				<Text className="text-3xl font-bold text-gray-700 mb-2">
-					Create Account
+					New Here?
 				</Text>
-				<Text className="font-regular text-gray-700 mb-8">
-					Enter your email. We&apos;ll verify it before looking for an
-					existing profile.
+				<Text className="font-regular text-gray-700 mb-6">
+					Welcome! Enter your email to find an existing profile or
+					create a new one!
 				</Text>
 
 				<View className="gap-y-6">
@@ -121,12 +121,14 @@ const Page = () => {
 									message: "Enter a valid email address",
 								},
 							}}
-							render={({ field: { onChange, onBlur, value } }) => (
+							render={({
+								field: { onChange, onBlur, value },
+							}) => (
 								<View className="flex-row items-center bg-white border border-border rounded-[15px] px-4">
 									<Mail size={20} color="#6b7280" />
 									<TextInput
 										className="font-regular flex-1 ml-3 text-gray-600"
-										style={inputPadding}
+										style={inputPaddingComfort}
 										placeholder="Enter your email"
 										placeholderTextColor="#9ca3af"
 										onBlur={onBlur}
@@ -150,7 +152,7 @@ const Page = () => {
 					</View>
 
 					<TouchableOpacity
-						className="w-full py-4 rounded-[15px] items-center justify-center mt-6 bg-primary-600"
+						className="w-full py-4 rounded-[15px] items-center justify-center bg-primary-600"
 						onPress={handleSubmit(onSubmit)}
 						disabled={isSubmitting}
 						accessibilityRole="button"

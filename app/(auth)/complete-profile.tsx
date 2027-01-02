@@ -16,7 +16,7 @@ import {
 	validateCompleteProfile,
 } from "@/utils/helper_profile";
 import { useLocalSearchParams } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
 	ActivityIndicator,
@@ -65,9 +65,14 @@ const Page = () => {
 		(Number.isFinite(claimedPeopleIdNumber)
 			? claimedPeopleIdNumber
 			: undefined);
-	const { data: selectedPerson, isPending } = useSinglePersonQuery(
-		activeClaimedPeopleId ?? -1,
-	);
+	const {
+		data: selectedPerson,
+		isPending,
+		isError,
+		isFetching,
+		refetch,
+	} = useSinglePersonQuery(activeClaimedPeopleId ?? -1);
+	const claimLoadAttempts = useRef(0);
 	const profileEmail =
 		pendingSignUp?.email ||
 		appUser?.email ||
@@ -113,6 +118,19 @@ const Page = () => {
 			setValue("email", profileEmail);
 		}
 	}, [getValues, profileEmail, selectedPerson, setValue]);
+
+	// Claiming links the Firebase user after this screen can already be open.
+	// The first read often 404s, and that result is not retried. Keep trying
+	// until the link is visible, and never show the blank form in between.
+	useEffect(() => {
+		if (!activeClaimedPeopleId || !isError || isFetching) return;
+		if (claimLoadAttempts.current >= 8) return;
+		const timer = setTimeout(() => {
+			claimLoadAttempts.current += 1;
+			void refetch();
+		}, 500);
+		return () => clearTimeout(timer);
+	}, [activeClaimedPeopleId, isError, isFetching, refetch]);
 
 	const onSubmit = async (data: ProfileFormData) => {
 		clearErrors();
@@ -231,10 +249,39 @@ const Page = () => {
 
 	const fullName = watch("full_legal_name");
 	const REQUIRED_FIELDS = ["full_legal_name", "email", "phone"];
-	if (isPending) {
+	const claimLoadStillRetrying =
+		!!activeClaimedPeopleId &&
+		!selectedPerson &&
+		(isFetching || (isError && claimLoadAttempts.current < 8));
+	if (isPending || claimLoadStillRetrying) {
 		return (
 			<SharedBody>
 				<SkeletonPeopleRow />
+			</SharedBody>
+		);
+	}
+
+	if (activeClaimedPeopleId && isError && !selectedPerson) {
+		return (
+			<SharedBody>
+				<View className="flex-1 items-center justify-center px-6">
+					<Text className="text-text text-center text-base mb-4">
+						We couldn&apos;t load this profile yet. Try again
+						before saving so the details already on file are kept.
+					</Text>
+					<TouchableOpacity
+						className="bg-primary-600 px-6 py-3 rounded-[15px]"
+						onPress={() => {
+							claimLoadAttempts.current = 0;
+							void refetch();
+						}}
+						accessibilityRole="button"
+					>
+						<Text className="text-white font-semibold">
+							Try again
+						</Text>
+					</TouchableOpacity>
+				</View>
 			</SharedBody>
 		);
 	}

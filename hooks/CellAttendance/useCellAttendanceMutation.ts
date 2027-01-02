@@ -20,6 +20,7 @@ import {
 	cellAttendanceErrorMessage,
 	isSamePeopleId,
 } from "@/utils/cellMembership";
+import { invalidateCellAttendanceQueries } from "@/hooks/CellAttendance/useCellAttendanceQuery";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 const isSessionClosedError = (error: unknown) =>
@@ -144,6 +145,9 @@ export const useSignInToCellSessionMutation = (cellId: number) => {
 				peopleId,
 			);
 			return signInToCellSession(cellId, attendanceId, peopleId);
+		},
+		onSuccess: () => {
+			invalidateCellAttendanceQueries(queryClient, cellId);
 		},
 		onError: (error, variables) => {
 			if (!isSessionClosedError(error)) return;
@@ -307,12 +311,7 @@ export const useToggleMemberCheckInMutation = (
 			return { previousData };
 		},
 		onSuccess: () => {
-			queryClient.invalidateQueries({
-				queryKey: ["cell-session", numericCellId, numericSessionId],
-			});
-			queryClient.invalidateQueries({
-				queryKey: ["cell-sessions", numericCellId],
-			});
+			invalidateCellAttendanceQueries(queryClient, numericCellId);
 		},
 		onError: (error, _variables, context) => {
 			// Revert optimistic update on error

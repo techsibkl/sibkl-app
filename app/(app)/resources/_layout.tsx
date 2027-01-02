@@ -1,4 +1,4 @@
-import VimeoThumbnailBridge from "@/components/Leaders/VimeoThumbnailBridge";
+import VimeoThumbnailBridge from "@/components/Resources/VimeoThumbnailBridge";
 import SharedHeader from "@/components/shared/SharedHeader";
 import { Stack } from "expo-router";
 import React from "react";
@@ -14,10 +14,10 @@ export default function Layout() {
 				<Stack.Screen
 					name="index"
 					options={{
-						title: "Leaders",
+						title: "Resources",
 						headerShown: true,
 						header() {
-							return <SharedHeader title="Leader's Page" />;
+							return <SharedHeader title="Resources" />;
 						},
 					}}
 				/>

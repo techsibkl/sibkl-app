@@ -10,13 +10,17 @@ import {
   fetchCellServiceSessions,
   fetchCellSessionById,
   fetchCellSessions,
-  fetchPersonCellAttendanceStats,
   fetchPersonSessionAttendance,
   fetchServiceSessionHeader,
 } from "@/services/CellAttendance/cellAttendance.service";
 import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
 import { Person } from "@/services/Person/person.type";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	QueryClient,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 
 export const useCellSessionsQuery = (cellId: number) => {
 	return useQuery({
@@ -100,21 +104,28 @@ export const useServiceSessionHeaderQuery = (
 	});
 };
 
-export const usePersonCellAttendanceStatsQuery = (
+export function invalidateCellAttendanceQueries(
+	queryClient: QueryClient,
 	cellId: number,
-	peopleId: number,
-	enabled = true,
-) => {
-	return useQuery({
-		queryKey: ["person-cell-attendance-stats", cellId, peopleId],
-		queryFn: () => fetchPersonCellAttendanceStats(cellId, peopleId),
-		enabled: !!cellId && !!peopleId && enabled,
-		retry: (failureCount, error: any) => {
-			if (error?.status === 401 || error?.status === 403) return false;
-			return failureCount < 3;
-		},
+) {
+	queryClient.invalidateQueries({ queryKey: ["cell-sessions", cellId] });
+	queryClient.invalidateQueries({ queryKey: ["cell-session", cellId] });
+	queryClient.invalidateQueries({
+		queryKey: ["cell-service-sessions", cellId],
 	});
-};
+	queryClient.invalidateQueries({
+		queryKey: ["cell-service-session", cellId],
+	});
+	queryClient.invalidateQueries({
+		queryKey: ["cell-attendance-stats", cellId],
+	});
+	queryClient.invalidateQueries({
+		queryKey: ["person-cell-attendance-stats", cellId],
+	});
+	queryClient.invalidateQueries({
+		queryKey: ["person-session-attendance", cellId],
+	});
+}
 
 export const usePersonSessionAttendanceQuery = (
 	cellId: number,

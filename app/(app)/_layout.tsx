@@ -3,13 +3,13 @@ import { useAuthStore } from "@/stores/authStore";
 import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 import { Tabs } from "expo-router";
 import {
-    Calendar,
-    Circle,
-    FunnelIcon,
-    GraduationCap,
-    Home,
-    Settings,
-    Users,
+	Calendar,
+	Circle,
+	FunnelIcon,
+	GraduationCap,
+	Home,
+	Settings,
+	Users,
 } from "lucide-react-native";
 import React from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,7 +25,7 @@ export default function AppLayout() {
 	const showEventsTab = useFeatureFlag("events") && !isGuest;
 	const showCells = useFeatureFlag("cells");
 	const showGuestFollowUp = useFeatureFlag("guestFollowUp");
-	const showLeadersPage = useFeatureFlag("leadersPage");
+	const showResources = useFeatureFlag("resources");
 	const defaultTabBarStyle = {
 		height: 50 + Math.max(insets.bottom, 8),
 		paddingTop: 2,
@@ -142,10 +142,10 @@ export default function AppLayout() {
 			/>
 			<Tabs.Screen
 				// Note: with leaders/_layout, the name just needs to be (route) and not (route)/index
-				name="leaders"
+				name="resources"
 				options={{
-					title: "Leaders",
-					href: showLeadersPage ? "/(app)/leaders" : null,
+					title: "Resources",
+					href: showResources ? "/(app)/resources" : null,
 					tabBarIcon: ({ color, size, focused }) => (
 						<GraduationCap
 							size={size}

@@ -152,10 +152,27 @@ export const suggestUnclaimedPeople = async (
 
 	const data = json.data;
 	if (!Array.isArray(data)) return [];
-	return data.map((item) => ({
-		id: Number(item.id),
-		full_legal_name: String(item.full_legal_name ?? ""),
-	}));
+	return data.map((item) => {
+		const matches = Array.isArray(item.matches)
+			? item.matches.filter(
+					(match): match is "email" | "phone" =>
+						match === "email" || match === "phone",
+				)
+			: [];
+		return {
+			id: Number(item.id),
+			full_legal_name: String(item.full_legal_name ?? ""),
+			email:
+				typeof item.email === "string" && item.email.trim()
+					? item.email.trim()
+					: null,
+			phone:
+				typeof item.phone === "string" && item.phone.trim()
+					? item.phone.trim()
+					: null,
+			matches,
+		};
+	});
 };
 
 export const updatePeople = async (

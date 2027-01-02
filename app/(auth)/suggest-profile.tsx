@@ -4,7 +4,7 @@ import { UnclaimedSuggestion } from "@/services/Person/person.type";
 import { useClaimStore } from "@/stores/claimStore";
 import { useSignUpStore } from "@/stores/signUpStore";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -22,28 +22,20 @@ const Page = () => {
 		setSelectedProfile,
 		setVerificationChannel,
 		setClaimSession,
-		reset,
 	} = useClaimStore();
-	const { pendingSignUp, setPendingSignUp } = useSignUpStore();
+	const { pendingSignUp } = useSignUpStore();
 	const suggestUnclaimed = useSuggestUnclaimedMutation();
-	const [declined, setDeclined] = useState(false);
 
 	const email = pendingSignUp?.email?.trim() ?? "";
 	const matches = suggestions ?? [];
-	const showingMatches = suggestions !== null && matches.length > 0 && !declined;
-	const showCreateChoice =
-		suggestions !== null && (matches.length === 0 || declined);
-	const title = showingMatches ? "Is this you?" : suggestions === null
-		? "Profile lookup"
-		: "Create a new account?";
+	const showingMatches = suggestions !== null && matches.length > 0;
+	const title = suggestions === null ? "Profile lookup" : "Is this you?";
 	const description =
 		suggestions === null
-			? "We verified your email, but the profile lookup did not finish."
+			? "We verified your email and phone, but the profile lookup did not finish."
 			: showingMatches
-				? `We found ${matches.length === 1 ? "a profile" : "profiles"} that use ${email}.`
-				: matches.length > 0
-					? `Create a new account with ${email}, or go back and claim one of the profiles.`
-					: `No existing profile matched ${email}. You can create a new account with this address, or verify a different one.`;
+				? `We found ${matches.length === 1 ? "a profile" : "profiles"} that match your email or phone.`
+				: "No existing profile matched your email or phone.";
 
 	useEffect(() => {
 		if (!claimToken || !email) {
@@ -73,31 +65,27 @@ const Page = () => {
 				{
 					text: "Continue",
 					onPress: () => {
+						const profileEmail = item.email?.trim() ?? "";
 						setSelectedProfile({
 							id: item.id,
 							full_legal_name: item.full_legal_name,
-							email,
-							phone: "",
+							email: profileEmail,
+							phone:
+								item.phone?.trim() ||
+								pendingSignUp?.phone ||
+								"",
 						});
-						setVerificationChannel("email");
-						router.push(
-							`/(auth)/claim-set-password?full_email=${encodeURIComponent(email)}&id=${item.id}`,
-						);
+						setVerificationChannel(profileEmail ? "email" : "sms");
+						router.push(`/(auth)/claim-set-password?id=${item.id}`);
 					},
 				},
 			],
 		);
 	};
 
-	const handleContinueWithEmail = () => {
+	const handleCreateNewAccount = () => {
 		setSelectedProfile(null);
-		router.push("/(auth)/new-account");
-	};
-
-	const handleUseDifferentEmail = () => {
-		reset();
-		setPendingSignUp(null);
-		router.replace("/(auth)/sign-up");
+		router.push("/(auth)/claim-set-password");
 	};
 
 	if (!claimToken || !email) {
@@ -108,93 +96,95 @@ const Page = () => {
 		<SharedBody>
 			<KeyboardAwareScrollView
 				className="flex-1 bg-background p-6"
+				style={{ paddingBottom: 60 }}
 				enableOnAndroid={true}
 				extraScrollHeight={5}
 				keyboardShouldPersistTaps="handled"
 				contentContainerStyle={{ flexGrow: 1 }}
 			>
-				<View className="gap-y-4">
-					<Text className="text-2xl font-bold text-text">{title}</Text>
-					<Text className="font-regular text-text-secondary">
-						{description}
-					</Text>
+				<Text className="text-2xl font-bold text-text">{title}</Text>
+				<Text className="font-regular text-text-secondary">
+					{description}
+				</Text>
 
-					{suggestions === null ? (
-						<TouchableOpacity
-							className="w-full py-4 rounded-[15px] items-center justify-center bg-primary-600"
-							onPress={handleRetry}
-							disabled={suggestUnclaimed.isPending}
-							accessibilityRole="button"
-						>
-							{suggestUnclaimed.isPending ? (
-								<ActivityIndicator color="white" />
-							) : (
-								<Text className="text-lg text-white font-bold">
-									Try again
-								</Text>
-							)}
-						</TouchableOpacity>
-					) : null}
+				{suggestions === null ? (
+					<TouchableOpacity
+						className="w-full py-4 rounded-[15px] items-center justify-center bg-primary-600"
+						onPress={handleRetry}
+						disabled={suggestUnclaimed.isPending}
+						accessibilityRole="button"
+					>
+						{suggestUnclaimed.isPending ? (
+							<ActivityIndicator color="white" />
+						) : (
+							<Text className="text-lg text-white font-bold">
+								Try again
+							</Text>
+						)}
+					</TouchableOpacity>
+				) : null}
 
+				<View className="mt-4 pb-20 gap-y-4">
 					{showingMatches
-						? matches.map((item) => (
-								<TouchableOpacity
-									key={item.id}
-									className="bg-card rounded-2xl p-4 border border-border"
-									onPress={() => handleAccept(item)}
-									accessibilityRole="button"
-									accessibilityLabel={`Claim profile ${item.full_legal_name}`}
-								>
-									<Text className="font-semibold text-lg text-text">
-										{item.full_legal_name}
-									</Text>
-								</TouchableOpacity>
-							))
+						? matches.map((item) => {
+								const emailMatch =
+									item.matches?.includes("email");
+								const phoneMatch =
+									item.matches?.includes("phone");
+								const borderClass = emailMatch
+									? "border-green-600"
+									: "border-blue-600";
+								return (
+									<TouchableOpacity
+										key={item.id}
+										className={`bg-card rounded-2xl p-4 border-2 gap-y-2 ${borderClass}`}
+										onPress={() => handleAccept(item)}
+										accessibilityRole="button"
+										accessibilityLabel={`Claim profile ${item.full_legal_name}`}
+									>
+										<Text className="font-semibold text-lg text-text">
+											{item.full_legal_name}
+										</Text>
+										<Text className="text-text-secondary">
+											{item.email?.trim() || "No email"}
+										</Text>
+										<Text className="text-text-secondary">
+											{item.phone?.trim() || "No phone"}
+										</Text>
+										<View className="flex-row gap-2 mt-1">
+											{emailMatch ? (
+												<Text className="text-xs font-semibold text-green-800 bg-green-100 px-2 py-1 rounded-full">
+													Email match
+												</Text>
+											) : null}
+											{phoneMatch ? (
+												<Text className="text-xs font-semibold text-blue-800 bg-blue-100 px-2 py-1 rounded-full">
+													Phone match
+												</Text>
+											) : null}
+										</View>
+									</TouchableOpacity>
+								);
+							})
 						: null}
 
-					{showingMatches ? (
-						<TouchableOpacity
-							className="w-full py-4 rounded-[15px] items-center justify-center border border-border bg-card"
-							onPress={() => setDeclined(true)}
-							accessibilityRole="button"
-						>
-							<Text className="text-base text-text font-semibold">
-								None of these
-							</Text>
-						</TouchableOpacity>
-					) : null}
-
-					{showCreateChoice ? (
-						<View className="gap-y-3 mt-2">
+					{suggestions !== null ? (
+						<>
+							<View className="flex-row items-center gap-x-3 my-2">
+								<View className="flex-1 h-px bg-border" />
+								<Text className="text-text-secondary">or</Text>
+								<View className="flex-1 h-px bg-border" />
+							</View>
 							<TouchableOpacity
 								className="w-full py-4 rounded-[15px] items-center justify-center bg-primary-600"
-								onPress={handleContinueWithEmail}
+								onPress={handleCreateNewAccount}
 								accessibilityRole="button"
 							>
 								<Text className="text-lg text-white font-bold">
-									Continue with this email
+									Create New Account
 								</Text>
 							</TouchableOpacity>
-							<TouchableOpacity
-								className="w-full py-4 rounded-[15px] items-center justify-center border border-border bg-card"
-								onPress={handleUseDifferentEmail}
-								accessibilityRole="button"
-							>
-								<Text className="text-base text-text font-semibold">
-									Use a different email
-								</Text>
-							</TouchableOpacity>
-							{matches.length > 0 ? (
-								<TouchableOpacity
-									onPress={() => setDeclined(false)}
-									accessibilityRole="button"
-								>
-									<Text className="text-primary-600 font-semibold text-center">
-										Back to suggestions
-									</Text>
-								</TouchableOpacity>
-							) : null}
-						</View>
+						</>
 					) : null}
 				</View>
 			</KeyboardAwareScrollView>

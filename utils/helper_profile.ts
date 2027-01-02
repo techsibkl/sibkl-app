@@ -44,8 +44,9 @@ export const validatePerson = (person: Partial<Person>) => {
 		}
 	}
 
-	if ("email" in person) {
-		if (person.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email)) {
+	if ("email" in person && typeof person.email === "string") {
+		const email = person.email.trim();
+		if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
 			errors.email = "A valid email is required.";
 		}
 	}
@@ -110,9 +111,11 @@ export const validateCompleteProfile = (person: Partial<Person>) => {
 			"Full Legal Name cannot contain more than 4 consecutive identical letters.";
 	}
 
-	if (!person.email) {
+	const completeEmail =
+		typeof person.email === "string" ? person.email.trim() : "";
+	if (!completeEmail) {
 		errors.email = "Email is required.";
-	} else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email)) {
+	} else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(completeEmail)) {
 		errors.email = "A valid email is required.";
 	}
 

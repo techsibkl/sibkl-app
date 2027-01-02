@@ -1,5 +1,12 @@
 import AnalyticsPanel from "@/components/Cells/Analytics/AnalyticsPanel";
 import ConsistentPicker from "@/components/DatePickers/ConsistentPicker";
+import { useCellAccess } from "@/hooks/Cell/useCellAccess";
+import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
+import {
+	useCellAttendanceStatsQuery,
+	useCellSessionsQuery,
+	usePersonSessionAttendanceQuery,
+} from "@/hooks/CellAttendance/useCellAttendanceQuery";
 import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
@@ -56,33 +63,33 @@ function getShortcutRange(key: ShortcutKey): {
 	}
 }
 
-export type Props = {
+type Props = {
 	cellId: number;
-	sessions: CellSession[];
-	canViewCellAnalytics: boolean;
-	currentPersonId?: number;
-	sessionStats?: any;
-	memberStats?: any;
-	mySessionAttendance?: Record<number, boolean>;
-	members?: any[];
-	isLoadingSessions?: boolean;
-	isLoadingPersonStats?: boolean;
 };
 
-export default function AttendanceTabContent({
-	cellId,
-	sessions,
-	canViewCellAnalytics,
-	currentPersonId,
-	sessionStats,
-	memberStats,
-	mySessionAttendance = {},
-	members = [],
-	isLoadingSessions = false,
-	isLoadingPersonStats = false,
-}: Props) {
+export default function AttendanceTabContent({ cellId }: Props) {
+	const { personId, canManageCell } = useCellAccess(cellId);
+	const { data: cell } = useSingleCellQuery(cellId);
+	const { data: sessions = [], isLoading: isSessionsLoading } =
+		useCellSessionsQuery(cellId);
+	const {
+		data: memberStats = [],
+		isLoading: isMemberStatsLoading,
+	} = useCellAttendanceStatsQuery(cellId, canManageCell);
+	const {
+		data: mySessionAttendance = {},
+		isLoading: isSessionAttendanceLoading,
+	} = usePersonSessionAttendanceQuery(
+		cellId,
+		sessions,
+		personId ?? -1,
+		true,
+	);
+	const isLoadingPersonStats =
+		isSessionAttendanceLoading ||
+		(canManageCell && isMemberStatsLoading);
 	const [cellAttendanceExpanded, setCellAttendanceExpanded] =
-		useState(canViewCellAnalytics);
+		useState(canManageCell);
 	const [myAttendanceExpanded, setMyAttendanceExpanded] = useState(true);
 
 	// Date range filter state
@@ -260,12 +267,7 @@ export default function AttendanceTabContent({
 				onCancel={() => setShowEndPicker(false)}
 			/>
 
-			{/* Scrollable content */}
-			<ScrollView
-				showsVerticalScrollIndicator={false}
-				className="px-4 py-4"
-				contentContainerStyle={{ gap: 12, paddingBottom: 32 }}
-			>
+			<View className="px-4 py-4" style={{ gap: 12, paddingBottom: 32 }}>
 				{/* Card 1 — My Attendance */}
 				<View className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
 					<TouchableOpacity
@@ -337,7 +339,7 @@ export default function AttendanceTabContent({
 										: "No sessions in this date range"
 								}
 								isLoading={
-									isLoadingSessions ||
+									isSessionsLoading ||
 									(sessions.length > 0 &&
 										isLoadingPersonStats)
 								}
@@ -347,7 +349,7 @@ export default function AttendanceTabContent({
 				</View>
 
 				{/* Card 2 — Cell Analytics (leaders and core) */}
-				{canViewCellAnalytics && memberStats && (
+				{canManageCell && memberStats && (
 					<View className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
 						<TouchableOpacity
 							onPress={() =>
@@ -392,14 +394,14 @@ export default function AttendanceTabContent({
 								<AnalyticsPanel
 									stats={memberStats}
 									sessions={filteredSessions}
-									members={members}
+									members={cell?.members ?? []}
 									cellId={cellId}
 								/>
 							</View>
 						)}
 					</View>
 				)}
-			</ScrollView>
+			</View>
 		</View>
 	);
 }

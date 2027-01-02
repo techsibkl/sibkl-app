@@ -52,6 +52,59 @@ export const verifySmsOTP = async (
 /** Returned by otp/create when Firebase already has this email. No OTP is sent. */
 export const EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED";
 
+export const sendPhoneOTP = async (
+	phone: string,
+	claimToken: string,
+): Promise<ReturnVal> => {
+	try {
+		const response = await secureFetch(
+			`${apiEndpoints.otp.create}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ phone, claim_token: claimToken }),
+			},
+			{ allowUnauthenticated: true },
+		);
+		return response.json();
+	} catch (error) {
+		console.error(error);
+		return {
+			success: false,
+			message: "Failed to send verification code.",
+		};
+	}
+};
+
+export const verifyPhoneOTP = async (
+	phone: string,
+	otpCode: string,
+	claimToken: string,
+): Promise<ReturnVal> => {
+	try {
+		const response = await secureFetch(
+			`${apiEndpoints.otp.verify}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					phone,
+					otpCode,
+					claim_token: claimToken,
+				}),
+			},
+			{ allowUnauthenticated: true },
+		);
+		return response.json();
+	} catch (error) {
+		console.error(error);
+		return {
+			success: false,
+			message: "Internal Server Error. Verification failed.",
+		};
+	}
+};
+
 export const sendEmailOTP = async (
 	personid: number | null,
 	email: string | null,

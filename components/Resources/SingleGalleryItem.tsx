@@ -23,7 +23,7 @@ export default function SingleGalleryItem({ item }: SingleGalleryItemProps) {
 	const closeModal = () => {
 		setModalVisible(false);
 		if (resource_id) {
-			router.replace("/(app)/leaders");
+			router.replace("/(app)/resources");
 		}
 	};
 

@@ -1,4 +1,5 @@
 import { useAuthStore } from "@/stores/authStore";
+import { inputPaddingComfort } from "@/constants/const_styles";
 import { Link, router } from "expo-router";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react-native";
 import React, { useRef, useState } from "react";
@@ -61,12 +62,6 @@ const Page = () => {
 		setValue("rememberMe", !currentValue);
 	};
 
-	// Android TextInput ignores padding from className — use style prop directly
-	const inputPadding =
-		Platform.OS === "android"
-			? { paddingVertical: 12 }
-			: { paddingVertical: 18 };
-
 	return (
 		<KeyboardAwareScrollView
 			className="flex-1 bg-red-700"
@@ -119,7 +114,7 @@ const Page = () => {
 									<Mail size={20} color="#6b7280" />
 									<TextInput
 										className="font-regular flex-1 ml-3 text-gray-600"
-										style={inputPadding}
+										style={inputPaddingComfort}
 										placeholder="Enter your email"
 										placeholderTextColor="#9ca3af"
 										onBlur={onBlur}
@@ -167,7 +162,7 @@ const Page = () => {
 									<TextInput
 										ref={passwordRef}
 										className="font-regular flex-1 ml-3 text-gray-600"
-										style={inputPadding}
+										style={inputPaddingComfort}
 										placeholder="Enter your password"
 										placeholderTextColor="#9ca3af"
 										onBlur={onBlur}

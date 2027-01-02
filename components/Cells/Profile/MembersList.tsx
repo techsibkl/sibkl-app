@@ -1,41 +1,29 @@
+import { useCellAccess } from "@/hooks/Cell/useCellAccess";
+import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
+import { Person } from "@/services/Person/person.type";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react-native";
 import React, { useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import MemberRow from "./MemberRow";
 
 type MembersListProps = {
-	members: any[];
-	searchQuery: string;
-	isLeader?: boolean;
-	canRemoveMember?: (member: any) => boolean;
-	canReviewJoinRequests?: boolean;
-	currentPersonId?: number;
-	memberStatuses?: Record<number, string>;
-	onAccept?: (memberId: number) => void;
-	onReject?: (memberId: number) => void;
-	isUpdating?: number | null;
-	onRemoveMember?: (memberId: number) => void;
-	onCoreToggled?: () => void;
+	cellId: number;
+	nameFilter?: string;
 	scrollable?: boolean;
 };
 
 type SectionKey = "PENDING" | "ACTIVE" | "REJECTED";
 
+const memberStatus = (member: Person) =>
+	member.status || member.member_status || "ACTIVE";
+
 const MembersList = ({
-	members,
-	searchQuery,
-	isLeader = false,
-	canRemoveMember,
-	canReviewJoinRequests = false,
-	currentPersonId,
-	memberStatuses = {},
-	onAccept,
-	onReject,
-	isUpdating = null,
-	onRemoveMember,
-	onCoreToggled,
+	cellId,
+	nameFilter = "",
 	scrollable = true,
 }: MembersListProps) => {
+	const { data: cell } = useSingleCellQuery(cellId);
+	const { canUpdateMembers } = useCellAccess(cellId);
 	const [expandedSections, setExpandedSections] = useState<
 		Record<SectionKey, boolean>
 	>({
@@ -44,73 +32,45 @@ const MembersList = ({
 		REJECTED: false,
 	});
 
-	// Get status for a member
-	const getMemberStatus = (member: any) =>
-		memberStatuses[member.id] ||
-		member.status ||
-		member.member_status ||
-		"ACTIVE";
+	const roster = (cell?.members ?? []).filter((member) =>
+		canUpdateMembers ? true : memberStatus(member) === "ACTIVE",
+	);
+	const query = nameFilter.trim().toLowerCase();
 
-	const getMemberRolePriority = (member: any) => {
+	const rolePriority = (member: Person) => {
 		if (member.is_zone_leader) return 0;
 		if (member.is_cell_leader) return 1;
 		if (member.is_core) return 2;
 		return 3;
 	};
 
-	// Sort members by role and name
-	const sortMembers = (membersToSort: any[]) => {
-		return [...membersToSort].sort((a, b) => {
-			const priorityA = getMemberRolePriority(a);
-			const priorityB = getMemberRolePriority(b);
-
-			// Sort by priority (role) first
-			if (priorityA !== priorityB) {
-				return priorityA - priorityB;
-			}
-
-			// Within same priority, sort by name
-			const nameA = a.full_legal_name?.toLowerCase() ?? "";
-			const nameB = b.full_legal_name?.toLowerCase() ?? "";
-			return nameA.localeCompare(nameB);
+	const sortMembers = (membersToSort: Person[]) =>
+		[...membersToSort].sort((a, b) => {
+			const priorityA = rolePriority(a);
+			const priorityB = rolePriority(b);
+			if (priorityA !== priorityB) return priorityA - priorityB;
+			return (a.full_legal_name ?? "")
+				.toLowerCase()
+				.localeCompare((b.full_legal_name ?? "").toLowerCase());
 		});
+
+	const matchesFilter = (member: Person) => {
+		if (!query) return true;
+		return (
+			member.full_legal_name?.toLowerCase().includes(query) ||
+			member.phone?.toLowerCase().includes(query)
+		);
 	};
 
-	// Group members by status
 	const groupedMembers = {
 		PENDING: sortMembers(
-			members.filter((m) => getMemberStatus(m) === "PENDING"),
+			roster.filter((member) => memberStatus(member) === "PENDING"),
 		),
 		ACTIVE: sortMembers(
-			members.filter((m) => getMemberStatus(m) === "ACTIVE"),
+			roster.filter((member) => memberStatus(member) === "ACTIVE"),
 		),
 		REJECTED: sortMembers(
-			members.filter((m) => getMemberStatus(m) === "REJECTED"),
-		),
-	};
-
-	// Filter members based on search query
-	const filteredMembers = {
-		PENDING: groupedMembers.PENDING.filter(
-			(m) =>
-				m.full_legal_name
-					?.toLowerCase()
-					.includes(searchQuery.toLowerCase()) ||
-				m.phone?.toLowerCase().includes(searchQuery.toLowerCase()),
-		),
-		ACTIVE: groupedMembers.ACTIVE.filter(
-			(m) =>
-				m.full_legal_name
-					?.toLowerCase()
-					.includes(searchQuery.toLowerCase()) ||
-				m.phone?.toLowerCase().includes(searchQuery.toLowerCase()),
-		),
-		REJECTED: groupedMembers.REJECTED.filter(
-			(m) =>
-				m.full_legal_name
-					?.toLowerCase()
-					.includes(searchQuery.toLowerCase()) ||
-				m.phone?.toLowerCase().includes(searchQuery.toLowerCase()),
+			roster.filter((member) => memberStatus(member) === "REJECTED"),
 		),
 	};
 
@@ -131,7 +91,6 @@ const MembersList = ({
 		sectionKey: SectionKey;
 	}) => {
 		const isExpanded = expandedSections[sectionKey];
-
 		return (
 			<TouchableOpacity
 				onPress={() => toggleSection(sectionKey)}
@@ -150,83 +109,35 @@ const MembersList = ({
 		);
 	};
 
-	const renderMembersList = (
-		membersList: any[],
-		filteredList: any[],
-		sectionKey: SectionKey,
-	) => {
-		const displayList = searchQuery ? filteredList : membersList;
-		return displayList.map((member) => (
-			<MemberRow
-				key={member.id}
-				member={member}
-				isLeader={isLeader}
-				canRemoveMember={canRemoveMember}
-				canReviewJoinRequests={canReviewJoinRequests}
-				currentPersonId={currentPersonId}
-				memberStatuses={memberStatuses}
-				onAccept={onAccept}
-				onReject={onReject}
-				isUpdating={isUpdating === member.id}
-				onRemoveMember={onRemoveMember}
-				onCoreToggled={onCoreToggled}
-				isCellLeader={Boolean(member.is_cell_leader)}
-				isZoneLeader={Boolean(member.is_zone_leader)}
-			/>
-		));
+	const renderSection = (sectionKey: SectionKey, title: string) => {
+		const members = groupedMembers[sectionKey];
+		if (members.length === 0) return null;
+		const visible = query ? members.filter(matchesFilter) : members;
+		return (
+			<View>
+				<SectionHeader
+					title={title}
+					count={members.length}
+					sectionKey={sectionKey}
+				/>
+				{expandedSections[sectionKey] &&
+					visible.map((member) => (
+						<MemberRow
+							key={member.id}
+							member={member}
+							cellId={cellId}
+						/>
+					))}
+			</View>
+		);
 	};
 
 	const sections = (
 		<>
-			{groupedMembers.PENDING.length > 0 && (
-				<View>
-					<SectionHeader
-						title="Pending"
-						count={groupedMembers.PENDING.length}
-						sectionKey="PENDING"
-					/>
-					{expandedSections.PENDING &&
-						renderMembersList(
-							groupedMembers.PENDING,
-							filteredMembers.PENDING,
-							"PENDING",
-						)}
-				</View>
-			)}
-
-			{groupedMembers.ACTIVE.length > 0 && (
-				<View>
-					<SectionHeader
-						title="Active"
-						count={groupedMembers.ACTIVE.length}
-						sectionKey="ACTIVE"
-					/>
-					{expandedSections.ACTIVE &&
-						renderMembersList(
-							groupedMembers.ACTIVE,
-							filteredMembers.ACTIVE,
-							"ACTIVE",
-						)}
-				</View>
-			)}
-
-			{groupedMembers.REJECTED.length > 0 && (
-				<View>
-					<SectionHeader
-						title="Rejected"
-						count={groupedMembers.REJECTED.length}
-						sectionKey="REJECTED"
-					/>
-					{expandedSections.REJECTED &&
-						renderMembersList(
-							groupedMembers.REJECTED,
-							filteredMembers.REJECTED,
-							"REJECTED",
-						)}
-				</View>
-			)}
-
-			{members.length === 0 && (
+			{renderSection("PENDING", "Pending")}
+			{renderSection("ACTIVE", "Active")}
+			{renderSection("REJECTED", "Rejected")}
+			{roster.length === 0 && (
 				<View className="items-center justify-center py-8 px-4">
 					<Text className="text-text-secondary text-center">
 						No members found
