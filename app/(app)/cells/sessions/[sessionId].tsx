@@ -1,3 +1,4 @@
+import ServiceSessionDetail from "@/components/Cells/ServiceSessionDetail";
 import SharedBody from "@/components/shared/SharedBody";
 import {
 	useCloseCellSessionMutation,
@@ -139,12 +140,44 @@ const SessionMemberRow = ({
 // ─── Main screen ────────────────────────────────────────────────────────────
 
 export default function SessionDetailScreen() {
-	const { cellId, sessionId } = useLocalSearchParams<{
+	const { cellId, sessionId, session_type } = useLocalSearchParams<{
 		cellId: string;
 		sessionId: string;
+		session_type?: string;
 	}>();
 	const numericCellId = Number(cellId);
 	const numericSessionId = Number(sessionId);
+	const resolvedSessionType = Array.isArray(session_type)
+		? session_type[0]
+		: session_type;
+
+	if (resolvedSessionType === "service") {
+		return (
+			<ServiceSessionDetail
+				cellId={numericCellId}
+				sessionId={numericSessionId}
+			/>
+		);
+	}
+
+	return (
+		<CellSessionDetailScreen
+			numericCellId={numericCellId}
+			numericSessionId={numericSessionId}
+			sessionId={sessionId}
+		/>
+	);
+}
+
+function CellSessionDetailScreen({
+	numericCellId,
+	numericSessionId,
+	sessionId,
+}: {
+	numericCellId: number;
+	numericSessionId: number;
+	sessionId: string;
+}) {
 	const { ability, user } = useAuthStore();
 	const { data: person } = useSinglePersonQuery(user?.person?.id ?? -1);
 

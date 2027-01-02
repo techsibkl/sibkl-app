@@ -1,0 +1,763 @@
+================================================================================
+EVENT SESSIONS — ARCHITECTURE AND PHASE PLAN
+================================================================================
+
+Status of this document: design for work that is not in production yet,
+except the current event, participant, RSVP, grouping, and single-flag
+check-in already described in sibkl-cms-backend/docs/ARCHITECTURE.md.
+
+Audience: an implementer of Phase A. Do not implement Phase B or Phase C
+from this file.
+
+Source of truth for the current system: ARCHITECTURE.md (Firebase HTTPS
+functions, Express, MySQL pool2, events / eventsAdmin split, auth, ReturnValue
+envelope). This file only adds session attendance. It does not change
+existing registration, door check-in, RSVP, or grouping unless a Phase A
+rule below says so.
+
+
+--------------------------------------------------------------------------------
+BUILD ORDER (DO NOT SKIP AHEAD)
+--------------------------------------------------------------------------------
+Phase A  (implement now)
+         Multiple sessions on an event. Independent attendance per session.
+         Existing participant roster and existing door check-in stay.
+
+Phase B  (after Phase A)
+         Forms module: attach a registration form, pending applications,
+         approve / unsuccessful. Not part of session check-in.
+
+Phase C  (after Forms, or later)
+         CMS "View Profile" on a participant. View and edit through the
+         existing People profile. Not part of session check-in.
+
+Do not, in Phase A:
+  - create forms tables, form_id, or application status
+  - approve or reject applications
+  - add a Forms tab
+  - add a View Profile button
+  - write to people / profile fields on check-in
+  - auto-remove a participant who missed a session
+  - add POST .../absent
+  - add a CASL Event subject
+  - change the desk badge QR away from event_participants.id
+  - replace mobile POST /events/:eventId/participants
+
+
+--------------------------------------------------------------------------------
+0. PRODUCT IN ONE LINE
+--------------------------------------------------------------------------------
+A baptism / class event can have several sessions (Class 1, Class 2,
+Baptism). Staff or the member can check that person in per session.
+Missing a class only shows as not attended for that session. The person
+stays on the event.
+
+How they got onto the event (import, manual add, today's mobile register,
+or a later approved form) does not change the session check-in APIs.
+
+A row in event_participants means "this person is on the event and may
+be checked in at a session."
+
+
+--------------------------------------------------------------------------------
+1. WHAT EXISTS TODAY (DO NOT BREAK)
+--------------------------------------------------------------------------------
+See ARCHITECTURE.md, Events and Events admin.
+
+Tables: events, event_participants, event_groups, event_group_assignments.
+
+Existing public/app routes (export `events`):
+  POST /events/claimMyEvents
+  GET  /events/myEvents
+  GET  /events/
+  GET  /events/:id
+  POST /events/:eventId/participants/:participantId/checkin
+  POST /events/:eventId/participants/:participantId/rsvp
+  POST /events/:eventId/participants
+  GET  /events/:eventId/rsvp/public/:participantId
+
+Existing staff routes (export `eventsAdmin`) stay as listed in
+ARCHITECTURE.md: create/update/delete event, participant import/list/
+update/delete, groups, RSVP invite/reminder.
+
+event_participants.checked_in / checked_in_at is a single door flag.
+_checkInParticipant in functions/src/services/eventsService.ts:
+
+  - loads the event, then the participant where id and event_id match
+  - if checked_in is already true, returns success with "Already checked in"
+  - otherwise sets checked_in = 1 and checked_in_at to the server time
+  - does not read rsvp_config.allow_checkin, RSVP, or person_id
+
+Request path:
+  index.ts export
+    -> functions/src/functions/api/*App.ts
+    -> functions/src/functions/routers/*Router.ts
+    -> handler in functions/src/functions/*.ts
+    -> SQL in functions/src/services/*Service.ts through pool2
+
+RSVP on event_participants is NULL pending, 0 declined, 1 accepted
+(migration 005). That is an invite response. It is not application
+status and not session attendance.
+
+paid and remarks are gone (migrations 007, 008).
+
+The existing `forms` export is people-flow forms (POST /forms/create,
+GET /forms/:flowId, POST /forms/submit/:id). It is not the event
+registration form. Event RSVP mail uses events.auto_responder and
+events.rsvp_config. That is also not the event registration form.
+
+Mobile register still POSTs /events/:eventId/participants. Keep that
+through Phase A.
+
+Auth: onSecureRequest. events / eventsAdmin do not call ability.can.
+defineAbilitiesFor.ts has no Event subject. Session routes follow that:
+Firebase ID token required, no new Event ability.
+
+Services return ReturnValue: success, message, data, status_code, err_code.
+
+CMS event tabs today (sibkl-cms-web EventTabs.vue):
+
+  Dashboard | Participants | RSVP | Grouping | Check-in
+
+Phase A does not add a tab. Sessions are configured on the event
+(edit dialog or a block on Check-in). Check-in grows a session picker
+when the event has sessions, and the venue QR is printed per session
+so members can self check-in from the app.
+
+Two QR flows exist today (keep both):
+
+  Desk badge     QR text is event_participants.id. Staff scanner looks
+                 that person up and POSTs check-in. Session comes from
+                 the staff UI, not the badge.
+
+  Venue / member QR text is the event id (buildEventVenueQrValue). The
+                 member already has eventId and their participantId from
+                 myEvents. sibkl-app qrScan.tsx compares the scan to
+                 eventId, then POSTs
+                 /events/:eventId/participants/:participantId/checkin.
+
+With sessions, the member still POSTs check-in after a scan. They need
+a session id. That is the same session check-in route as the desk, not
+a second backend resource. See section 8.
+
+
+--------------------------------------------------------------------------------
+2. STATUS VOCABULARY (KEEP THESE SEPARATE)
+--------------------------------------------------------------------------------
+Name                 Lives on                         Meaning
+-------------------- -------------------------------- ---------------------------
+Event status         events.status                    Draft / Published / Archived
+RSVP                 event_participants.rsvp          Invite: null / 0 / 1
+Door rollup          event_participants.checked_in    Attended at least one
+                                                      session, or the only door
+Session presence     event_session_checkins           A row means attended that
+                                                      session. No row means did
+                                                      not attend (display only).
+Application          Phase B only                     pending | approved |
+                                                      unsuccessful
+
+Phase A never writes application status. Session check-in does not look
+at RSVP. Application status must not reuse rsvp or session_checkins.
+
+
+================================================================================
+PHASE A — MULTIPLE SESSIONS AND SESSION ATTENDANCE
+(IMPLEMENT THIS. NOTHING ELSE.)
+================================================================================
+
+3. BEHAVIOUR
+--------------------------------------------------------------------------------
+An admin can attach ordered sessions to an event (Class 1, Class 2,
+Baptism). Each session has its own attendance. A participant can attend
+more than one session.
+
+Two ways to write the same session attendance row:
+
+  Desk    Staff pick the active session, then search, table, or scan the
+          badge (participant id). Session comes from the CMS UI.
+
+  Member  The person is already on the event (myEvents). They open
+          Scan QR on the event, scan the venue QR for that session,
+          and the app POSTs session check-in with their participantId
+          and the sessionId from the QR.
+
+The same person can be checked in at Class 2 and at Baptism. Desk badge
+QR stays event_participants.id.
+
+This matches cell sessions: the roster is event_participants; attendees
+are rows in event_session_checkins. A participant with no check-in for
+Class 1 did not attend Class 1. They stay on the Participants list used
+for grouping and check-in.
+
+Missing a session:
+  - does not delete event_participants
+  - does not write an absent row
+  - does not change RSVP
+  - does not send mail or FCM
+  - shows as not attended on that session column
+
+Events with zero sessions keep
+POST /events/:eventId/participants/:participantId/checkin unchanged.
+
+How the participant row was created is out of scope for Phase A:
+import, manual add, and today's mobile register keep working.
+
+Session check-in does not update people / profile fields.
+
+
+4. WHERE THE WORK SITS
+--------------------------------------------------------------------------------
+Concern                         Function       Why
+------------------------------- -------------- --------------------------------
+Create, list, update, delete    eventsAdmin    Same place as groups and the
+sessions                                       participant list
+
+Mark attended (session check-in) events        Same place as today's door
+                                               check-in. The handler comment
+                                               says the door scan stays on
+                                               the app function
+
+Read sessions on a published    events         GET /events/:id is already the
+event                                          app and guest read
+
+New SQL: migrations/015_create_event_sessions.sql. Do not edit 002 or 003.
+Use INT UNSIGNED, DATETIME, utf8mb4_unicode_ci, and ON DELETE CASCADE,
+matching event_groups and event_group_assignments.
+
+There is already a 014_event_group_assignments_unique_participant.sql.
+Do not reuse 013; several 013 files already exist for other domains.
+
+
+5. TABLES
+--------------------------------------------------------------------------------
+Session ids live only on event_sessions.event_id. There is no session_ids
+array on events.
+
+participant_id is event_participants.id, the same meaning it has on
+event_group_assignments. It is not people.id. event_participants.person_id
+stays the optional link to a person, and it may be null for a guest.
+
+Naming: event_sessions and event_session_checkins (singular "event_"
+prefix) to match event_participants. Do not use events_sessions /
+events_sessions_checkin from the whiteboard diagram.
+
+Do not add events.form_id, application tables, or people columns in this
+migration.
+
+
+5.1 event_sessions
+--------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS event_sessions (
+  id           INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
+  event_id     INT UNSIGNED NOT NULL,
+  label        VARCHAR(255) NOT NULL,
+  session_date DATETIME     NULL,
+  sort_order   INT          NOT NULL DEFAULT 0,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_event_sessions_event_id (event_id),
+  UNIQUE KEY uq_event_sessions_event_label (event_id, label),
+  CONSTRAINT fk_event_sessions_event
+    FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+session_date is the scheduled date of that class or baptism.
+checked_in_at on the check-in row is the time the desk marked them.
+
+label is unique per event, same rule as event_groups.name.
+
+No profile-target column. Do not write session_date onto people.
+
+
+5.2 event_session_checkins
+--------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS event_session_checkins (
+  id               INT UNSIGNED NOT NULL PRIMARY KEY AUTO_INCREMENT,
+  event_id         INT UNSIGNED NOT NULL,
+  event_session_id INT UNSIGNED NOT NULL,
+  participant_id   INT UNSIGNED NOT NULL,
+  status           ENUM('attended') NOT NULL DEFAULT 'attended',
+  checked_in_at    DATETIME     NULL,
+  created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_event_session_checkins_session_participant (event_session_id, participant_id),
+  INDEX idx_event_session_checkins_event_id (event_id),
+  INDEX idx_event_session_checkins_participant_id (participant_id),
+  CONSTRAINT fk_event_session_checkins_event
+    FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+  CONSTRAINT fk_event_session_checkins_session
+    FOREIGN KEY (event_session_id) REFERENCES event_sessions(id) ON DELETE CASCADE,
+  CONSTRAINT fk_event_session_checkins_participant
+    FOREIGN KEY (participant_id) REFERENCES event_participants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+Same pattern as cells_attendance_people: a row is presence only. No row
+means they did not attend that session. The CMS shows that as not
+attended. It does not delete event_participants.
+
+Rows are inserted on the first attended check-in. This avoids creating a
+grid of empty marks when a session is added.
+
+event_id is stored on the check-in row the same way
+event_group_assignments stores it, so the attendance list can filter by
+event without guessing through the session.
+
+status is always attended in this phase. An explicit desk "absent" mark
+is Phase A out of scope. Unmarked = did not attend.
+
+
+6. ATTENDANCE RULES
+--------------------------------------------------------------------------------
+1. The session must belong to the event. The participant must belong to
+   the event. Otherwise 404 and ERROR-NOT-FOUND, same as today's check-in.
+
+2. RSVP is not a gate. Any event_participants row for that event can be
+   marked.
+
+3. Marking attended is idempotent. A second call returns success,
+   "Already checked in", and the existing checked_in_at.
+
+4. The first attended mark for a participant also sets
+   event_participants.checked_in = 1 and checked_in_at when that flag is
+   still false. Existing attendance screens keep meaning "attended at
+   least one session."
+
+5. Both writes run on one pool2 connection. Commit after both succeed.
+   Roll back on failure.
+
+6. Missing a session does not write a row, does not clear
+   event_participants.checked_in, and does not delete the participant.
+
+7. Passing session_date does not auto-mark anyone and does not send mail
+   or FCM.
+
+8. Deleting a session deletes its check-in rows (ON DELETE CASCADE).
+   This phase does not recompute event_participants.checked_in after
+   that delete. The current check-in module has no undo, and this phase
+   does not add one.
+
+9. An event with zero sessions uses only
+   POST /events/:eventId/participants/:participantId/checkin. That
+   handler stays as it is.
+
+10. Session check-in does not read or write people columns.
+
+
+7. HTTP CONTRACT — STAFF SESSIONS (eventsAdmin)
+--------------------------------------------------------------------------------
+Auth: Token (onSecureRequest). Register static session paths so :sessionId
+is not parsed as something else. Follow the RSVP template comment in
+eventsAdminRouter.ts: fixed segments go before /:id.
+
+Method   Path                                              Result
+-------- ------------------------------------------------- ----------------------
+POST     /eventsAdmin/:eventId/sessions                    Create one session
+GET      /eventsAdmin/:eventId/sessions                    Sessions for the event,
+                                                           sort_order, then id
+PUT      /eventsAdmin/:eventId/sessions/:sessionId         Partial update of
+                                                           label, session_date,
+                                                           sort_order
+DELETE   /eventsAdmin/:eventId/sessions/:sessionId         Delete the session and
+                                                           its check-in rows
+
+Create body:
+
+{
+  "label": "Class 1",
+  "session_date": "2026-08-01T09:00:00+08:00",
+  "sort_order": 0
+}
+
+label is required, trimmed, and at most 255 characters. session_date may
+be null. sort_order defaults to 0.
+
+Success 201:
+
+{
+  "success": true,
+  "message": "Session created successfully",
+  "data": {
+    "id": "3",
+    "event_id": "7",
+    "label": "Class 1",
+    "session_date": "2026-08-01T01:00:00.000Z",
+    "sort_order": 0,
+    "created_at": "2026-07-01T02:00:00.000Z",
+    "updated_at": "2026-07-01T02:00:00.000Z"
+  },
+  "status_code": 201
+}
+
+Duplicate label for the same event: 409, ERROR-SESSION-LABEL-TAKEN.
+Unknown event or session: 404, ERROR-NOT-FOUND.
+
+GET /events/:id includes a sessions array of those same fields when the
+event is readable. It does not include check-in rows. Mobile uses this
+only to display the class list.
+
+
+8. HTTP CONTRACT — SESSION CHECK-IN (events)
+--------------------------------------------------------------------------------
+This is the route the desk and the member both call. There is no extra
+self-check-in resource. Same handler, same table write, same rules as
+section 6.
+
+No request body. Ids come from the path. Auth: Token (onSecureRequest).
+
+Method   Path
+-------- ---------------------------------------------------------------------------
+POST     /events/:eventId/sessions/:sessionId/participants/:participantId/checkin
+
+That marks attended for that session. There is no absent route in this
+phase. Not attended is the lack of a check-in row.
+
+
+8.1 Who calls it
+----------------
+Desk (CMS Check-in / scanner):
+  eventId      from the event page
+  sessionId    from the session picker
+  participantId from the badge QR or the attendance row
+
+Member (sibkl-app qrScan, after they scan the venue QR):
+  eventId      from the event they opened
+  sessionId    parsed from the venue QR (section 8.2)
+  participantId from their myEvents registration for that event
+                (already on the scan screen today)
+
+Zero-session events: member and desk keep
+POST /events/:eventId/participants/:participantId/checkin
+and the venue QR stays String(eventId).
+
+
+8.2 Venue QR (member scan)
+--------------------------
+Do not encode a bare session id. event_sessions.id and events.id are
+separate autoincrements, so "3" could be either.
+
+  No sessions     String(eventId)           already buildEventVenueQrValue
+  Has sessions    "{eventId}:{sessionId}"   example 7:3
+
+The app:
+  1. Confirms the left side matches the open event.
+  2. Confirms the right side is a session on GET /events/:id sessions.
+  3. POSTs the session check-in path above.
+  4. Wrong event or unknown session: same user-facing error as today
+     ("This QR is not for this event.").
+
+CMS EventSelfCheckinQr prints one venue QR per session when the event
+has sessions, and keeps the single event-id QR when it does not.
+
+Desk badge QR is unchanged: participant id only. One badge for every
+session.
+
+Success 200:
+
+{
+  "success": true,
+  "message": "Checked in successfully",
+  "data": {
+    "id": "15",
+    "event_id": "7",
+    "event_session_id": "3",
+    "participant_id": "42",
+    "status": "attended",
+    "checked_in_at": "2026-08-01T01:05:00.000Z",
+    "participant": {
+      "id": "42",
+      "event_id": "7",
+      "checked_in": true,
+      "checked_in_at": "2026-08-01T01:05:00.000Z"
+    }
+  },
+  "status_code": 200
+}
+
+participant is the mapped EventParticipant from mapParticipantRow,
+including the rollup flag. A repeat attended call uses "Already checked
+in" and does not move checked_in_at.
+
+Case                                                              HTTP  err_code                 message
+----------------------------------------------------------------- ----- ------------------------ --------------------------------
+Missing id                                                        400   ERROR-MISSING-ID         Event, session, or participant
+                                                                                                 id is required
+Event, session, or participant missing, or the session/participant 404   ERROR-NOT-FOUND          Event not found, Session not
+is for another event                                                                             found, or Participant not found
+Query or transaction failure                                      500   ERROR-CHECKIN-SESSION    Failed to check in participant
+
+
+9. PARTICIPANT LIST
+--------------------------------------------------------------------------------
+GET /eventsAdmin/:eventId/participants keeps its current array and adds
+session_checkins on each participant:
+
+"session_checkins": [
+  {
+    "event_session_id": "3",
+    "status": "attended",
+    "checked_in_at": "2026-08-01T01:05:00.000Z"
+  }
+]
+
+An empty array, or a session id that is not in the array, means they did
+not attend that session. The CMS renders that as not attended. They stay
+in this participants list.
+
+The list query stays the current PARTICIPANT_LIST_SELECT plus a second
+query for check-ins in that event, grouped in the service. Do not put
+this join on the public event payload.
+
+
+10. CODE TO ADD (PHASE A ONLY)
+--------------------------------------------------------------------------------
+Piece                                              File
+-------------------------------------------------- ----------------------------------------------
+EventSession, EventSessionCheckin                  functions/src/types/Events.ts
+Session CRUD                                       functions/src/services/eventsAdminService.ts,
+                                                   functions/src/functions/eventsAdmin.ts,
+                                                   eventsAdminRouter.ts
+_checkInParticipantSession                         functions/src/services/eventsService.ts,
+                                                   functions/src/functions/events.ts,
+                                                   eventsRouter.ts
+sessions on GET /events/:id                        eventsService.ts list/detail mapping
+session_checkins on the admin participant list     eventsAdminService.ts and PARTICIPANT_LIST_SELECT
+                                                   only if the extra query is not enough
+
+Validate label, sort_order, and session_date before SQL. Column lists for
+update stay an allowlist of label, session_date, and sort_order.
+
+
+11. CMS CHECK-IN TAB (PHASE A FRONTEND)
+--------------------------------------------------------------------------------
+pages/events/[id]/check-in.vue today calls
+POST /events/:eventId/participants/:participantId/checkin from search,
+attendance table, and QR scanner.
+
+When GET /eventsAdmin/:eventId/sessions is non-empty:
+
+  - persist the selected session in the page (query param or local state)
+  - route search / table / desk QR (badge) through the session checkin
+    endpoint
+  - print venue QRs as "{eventId}:{sessionId}" per session for members
+  - EventAttendanceTable shows one column per session using
+    session_checkins: attended vs not attended
+  - no absent button
+  - no View Profile button in this phase
+  - dashboard "checked in" count can stay the rollup flag
+
+When the session list is empty, keep the current single-flag path.
+
+Session CRUD UI can live in the event edit dialog or a compact list on
+Check-in. It is not a new top-level CMS section and not a Forms tab.
+
+
+12. MOBILE (PHASE A)
+--------------------------------------------------------------------------------
+GET /events/:id grows a sessions array. EventDetailContent can list
+upcoming classes. Registration, myEvents, and the member's participant
+id on the scan screen do not change.
+
+Self check-in: qrScan.tsx today requires the scan to equal eventId, then
+POSTs /events/:eventId/participants/:participantId/checkin.
+
+When the event has sessions:
+  - parse "{eventId}:{sessionId}" from the scan
+  - POST /events/:eventId/sessions/:sessionId/participants/:participantId/checkin
+  - after success, myEvents still uses the rollup checked_in flag unless
+    the app later shows per-session ticks (not required to ship)
+
+When the event has zero sessions, keep the current scan and POST.
+
+The app does not invent a second check-in API. It does not send a body.
+It does not check other people in; participantId is the caller's
+registration. Enforcing that the path participant belongs to the token's
+person is an open question (section 16) and is not required to match
+today's door check-in.
+
+
+13. PHASE A DONE CHECKS
+--------------------------------------------------------------------------------
+[ ] An event with no sessions still checks in through
+    POST /events/:eventId/participants/:participantId/checkin, including a
+    second scan.
+
+[ ] Creating Class 1, Class 2, and Baptism returns them in sort_order.
+
+[ ] A duplicate label on the same event returns 409.
+
+[ ] Scanning participant 42 into Class 1, then Class 2, creates two
+    check-in rows and leaves event_participants.checked_in true.
+
+[ ] Scanning Class 1 again returns "Already checked in" and the original
+    checked_in_at.
+
+[ ] Leaving participant 42 unmarked for Baptism leaves them on the
+    event. session_checkins has no Baptism row; the table shows not
+    attended for that session. checked_in stays true if they came to
+    Class 1 or Class 2.
+
+[ ] A session id from another event returns 404.
+
+[ ] GET /events/:id shows session labels and dates and does not show other
+    people's check-ins.
+
+[ ] GET /eventsAdmin/:eventId/participants shows session_checkins for the
+    attendance table.
+
+[ ] CMS Check-in: pick session, scan badge, search, and table mark all
+    write the selected session.
+
+[ ] Member scans venue QR "7:3" and the app POSTs
+    /events/7/sessions/3/participants/{theirId}/checkin. A second scan
+    of the same QR returns "Already checked in".
+
+[ ] Member scans a session QR from another event and does not check in.
+
+[ ] An event with no sessions still uses venue QR = event id and
+    POST /events/:eventId/participants/:participantId/checkin.
+
+[ ] Mobile still registers with POST /events/:eventId/participants.
+
+[ ] Check-in does not write people fields.
+
+[ ] No forms, applications, or View Profile work shipped in this phase.
+
+
+================================================================================
+PHASE B — FORMS MODULE
+(DESIGN ONLY. IMPLEMENT AFTER PHASE A.)
+================================================================================
+
+Product, not a schema contract. Do not add tables, routes, or a Forms
+tab while implementing Phase A. Table names, endpoints, and whether to
+reuse the people-flow `forms` export are open questions (section 16).
+
+14. PRODUCT RULES
+--------------------------------------------------------------------------------
+A submitted application is not automatically an event participant.
+
+An approved application can create or activate an event_participants
+row. Only then does desk check-in and myEvents QR apply.
+
+An unsuccessful application is not an attendance record. It is not RSVP
+declined. It is not a row in event_session_checkins.
+
+Pending applications must not appear in the Participants roster used for
+grouping and check-in.
+
+Application status must not reuse event_participants.rsvp or
+event_session_checkins.
+
+The Forms module is separate from existing Participants and Check-in.
+Existing people-flow forms at /forms/:id stay a different product.
+
+Intended CMS surface (when this phase is built): a Forms tab on
+/events/:id, next to the existing tabs, for attaching a form and
+reviewing submissions (pending / approved / unsuccessful).
+
+Intended mobile surface (when this phase is built): event detail opens
+the event form instead of instant register when a form is attached.
+Pending shows on the app with no QR.
+
+Instant POST /events/:eventId/participants can remain for staff manual
+add and for events with no form attached.
+
+Seam with Phase A: session check-in still only cares that an
+event_participants row exists.
+
+
+================================================================================
+PHASE C — VIEW PROFILE ON THE EVENT (CMS WEB)
+(DESIGN ONLY. AFTER FORMS, OR LATER.)
+================================================================================
+
+15. PRODUCT RULES
+--------------------------------------------------------------------------------
+Add a View Profile action for a participant on the CMS event pages
+(Participants and/or Check-in). Staff view the person's information and
+can update it through that profile view.
+
+This is not session management. Attending a session must not write
+profile fields.
+
+Do not invent people columns. Confirm the existing People schema before
+any field mapping. people.date_baptised already exists on the people
+type; there is no confirmed baptism-class date field.
+date_dna_session and date_dna_plus are DNA dates, not event sessions.
+
+When person_id is set, the existing CMS profile is
+/people/profile/:id, backed by existing people APIs
+(GET /people/:id and the current people update path in ARCHITECTURE.md).
+Prefer navigating to that page rather than a new events-only profile API.
+
+Guests with person_id null cannot use that people profile as-is. What
+the button does in that case is an open question (section 16).
+
+Phase A check-in must still work for guests with person_id null. Skip
+any profile write (there is none in Phase A).
+
+
+================================================================================
+16. OPEN QUESTIONS (DO NOT ASSUME)
+================================================================================
+Forms (Phase B)
+  - New event form tables vs reuse of the people-flow `forms` table?
+  - events.form_id or another bind?
+  - Relation between events.custom_fields and the form builder?
+  - Application stored how? Pending row vs withheld participant row?
+  - Mail / FCM on approve or unsuccessful?
+  - Exact Forms tab routes and APIs?
+
+Profile (Phase C)
+  - Which event pages get View Profile (Participants, Check-in, both)?
+  - Behaviour when event_participants.person_id is null?
+  - Edit in place vs navigate to /people/profile/:id?
+  - Any later write of session_date onto a people field? Only after the
+    people column is confirmed. Not Phase A.
+
+Sessions (Phase A leftovers, not required to ship)
+  - Where session CRUD lives in the CMS UI (event edit vs Check-in)?
+  - Explicit desk absent mark later?
+  - Undo check-in / recompute rollup after session delete?
+  - Should session check-in require that participant.person_id matches
+    the caller's person (member self check-in), while desk tokens skip
+    that? Today's door check-in does not check this.
+
+If an implementer needs an answer to ship Phase A, session CRUD UI
+placement may be edit-dialog or Check-in. Venue QR format is
+"{eventId}:{sessionId}". Member and desk share the session check-in
+POST.
+
+
+--------------------------------------------------------------------------------
+17. SEQUENCE
+--------------------------------------------------------------------------------
+Phase A (implement):
+
+  staff: POST /eventsAdmin/:eventId/sessions
+  app:   GET  /events/:id  (sessions array, no check-ins)
+  desk:  POST /events/:eventId/sessions/:sessionId/participants/:id/checkin
+  member scans "7:3":
+         POST /events/7/sessions/3/participants/{theirId}/checkin
+         -> event_session_checkins + rollup checked_in
+
+Phase B (later): form submit -> pending application -> admin approve
+         -> event_participants row. Then Phase A check-in applies.
+
+Phase C (later): CMS View Profile -> existing people profile.
+
+
+--------------------------------------------------------------------------------
+18. OUT OF SCOPE FOR PHASE A (REMINDER)
+--------------------------------------------------------------------------------
+- Forms module, Forms tab, applications, approve / unsuccessful
+- View Profile button and profile editing from events
+- Writes to people from session_date or any check-in
+- Auto-remove event_participants after a missed session
+- Explicit desk "absent" mark
+- Auto-absent when session_date passes
+- CASL Event subject
+- Undo check-in / clearing the rollup flag
+- Changing the desk badge QR away from participant id
+- Replacing mobile POST /events/:eventId/participants
+- New people columns

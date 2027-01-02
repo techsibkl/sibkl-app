@@ -6,9 +6,12 @@ import {
 import { Cell } from "@/services/Cell/cell.types";
 import {
   fetchCellAttendanceStats,
+  fetchCellServiceSessionById,
+  fetchCellServiceSessions,
   fetchCellSessionById,
   fetchCellSessions,
   fetchPersonSessionAttendance,
+  fetchServiceSessionHeader,
 } from "@/services/CellAttendance/cellAttendance.service";
 import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
 import { Person } from "@/services/Person/person.type";
@@ -43,15 +46,61 @@ export const useCellAttendanceStatsQuery = (cellId: number, enabled = true) => {
 	});
 };
 
-export const useCellSessionByIdQuery = (cellId: number, sessionId: number) => {
+export const useCellSessionByIdQuery = (
+	cellId: number,
+	sessionId: number,
+	enabled = true,
+) => {
 	return useQuery({
 		queryKey: ["cell-session", cellId, sessionId],
 		queryFn: () => fetchCellSessionById(cellId, sessionId),
-		enabled: !!cellId && !!sessionId,
+		enabled: !!cellId && !!sessionId && enabled,
 		retry: (failureCount, error: any) => {
 			if (error?.status === 401 || error?.status === 403) return false;
 			return failureCount < 3;
 		},
+	});
+};
+
+export const useCellServiceSessionsQuery = (cellId: number) => {
+	return useQuery({
+		queryKey: ["cell-service-sessions", cellId],
+		queryFn: () => fetchCellServiceSessions(cellId),
+		enabled: !!cellId,
+		retry: (failureCount, error: any) => {
+			if (error?.status === 401 || error?.status === 403) return false;
+			return failureCount < 3;
+		},
+	});
+};
+
+export const useCellServiceSessionByIdQuery = (
+	cellId: number,
+	sessionId: number,
+	enabled = true,
+) => {
+	return useQuery({
+		queryKey: ["cell-service-session", cellId, sessionId],
+		queryFn: () => fetchCellServiceSessionById(cellId, sessionId),
+		enabled: !!cellId && !!sessionId && enabled,
+		retry: (failureCount, error: any) => {
+			if (error?.status === 401 || error?.status === 403) return false;
+			if (error?.status_code === 404 || error?.err_code === "SESSION_NOT_FOUND")
+				return false;
+			return failureCount < 3;
+		},
+	});
+};
+
+export const useServiceSessionHeaderQuery = (
+	sessionId: string | number,
+	enabled = false,
+) => {
+	return useQuery({
+		queryKey: ["service-session-header", sessionId],
+		queryFn: () => fetchServiceSessionHeader(sessionId),
+		enabled: enabled && !!sessionId,
+		retry: false,
 	});
 };
 
@@ -61,6 +110,12 @@ export function invalidateCellAttendanceQueries(
 ) {
 	queryClient.invalidateQueries({ queryKey: ["cell-sessions", cellId] });
 	queryClient.invalidateQueries({ queryKey: ["cell-session", cellId] });
+	queryClient.invalidateQueries({
+		queryKey: ["cell-service-sessions", cellId],
+	});
+	queryClient.invalidateQueries({
+		queryKey: ["cell-service-session", cellId],
+	});
 	queryClient.invalidateQueries({
 		queryKey: ["cell-attendance-stats", cellId],
 	});

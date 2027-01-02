@@ -1,15 +1,20 @@
 import {
+    checkInCellServiceSession,
     closeCellSession,
     createCellSession,
     manualSignInToCellSession,
     removeAttendeeFromSession,
+    removeCellServiceAttendee,
     signInToCellSession,
+    signInToServiceSession,
 } from "@/services/CellAttendance/cellAttendance.service";
 
 import {
 	CellSession,
 	CellSessionAttendee,
 	CellSessionDetail,
+	ServiceSessionAttendee,
+	ServiceSessionDetail,
 } from "@/services/CellAttendance/cellAttendance.type";
 import {
 	cellAttendanceErrorMessage,
@@ -92,6 +97,32 @@ export const useCreateCellSessionMutation = (cellId: number) => {
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ["cell-sessions", cellId],
+			});
+		},
+	});
+};
+
+export const useSignInToServiceSessionMutation = (cellId?: number) => {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			sessionId,
+			peopleId,
+		}: {
+			sessionId: string | number;
+			peopleId: number;
+		}) => signInToServiceSession(sessionId, peopleId, cellId),
+		onSuccess: (_data, variables) => {
+			if (!cellId) return;
+			queryClient.invalidateQueries({
+				queryKey: ["cell-service-sessions", cellId],
+			});
+			queryClient.invalidateQueries({
+				queryKey: [
+					"cell-service-session",
+					cellId,
+					Number(variables.sessionId),
+				],
 			});
 		},
 	});
@@ -295,6 +326,129 @@ export const useToggleMemberCheckInMutation = (
 			if (!isSessionClosedError(error)) return;
 			queryClient.invalidateQueries({
 				queryKey: ["cell-session", numericCellId, numericSessionId],
+			});
+		},
+	});
+};
+
+export const useToggleServiceMemberCheckInMutation = (
+	numericCellId: number,
+	numericSessionId: number,
+) => {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async ({
+			peopleId,
+			checkedIn,
+		}: {
+			peopleId: number;
+			checkedIn: boolean;
+		}) => {
+			if (checkedIn) {
+				await removeCellServiceAttendee(
+					numericCellId,
+					numericSessionId,
+					peopleId,
+				);
+			} else {
+				await checkInCellServiceSession(
+					numericCellId,
+					numericSessionId,
+					peopleId,
+				);
+			}
+			return { checkedIn };
+		},
+		onMutate: ({ peopleId }) => {
+			const cacheKey = [
+				"cell-service-session",
+				numericCellId,
+				numericSessionId,
+			];
+			const previousData =
+				queryClient.getQueryData<ServiceSessionDetail>(cacheKey);
+
+			queryClient.setQueryData(
+				cacheKey,
+				(oldData: ServiceSessionDetail | undefined) => {
+					if (!oldData) return oldData;
+					const isCheckedIn =
+						oldData.attendees?.some((attendee) =>
+							isSamePeopleId(attendee.people_id, peopleId),
+						) ?? false;
+
+					if (isCheckedIn) {
+						return {
+							...oldData,
+							attendees:
+								oldData.attendees?.filter(
+									(attendee) =>
+										!isSamePeopleId(
+											attendee.people_id,
+											peopleId,
+										),
+								) ?? [],
+							attendee_count: Math.max(
+								(oldData.attendee_count ?? 0) - 1,
+								0,
+							),
+						};
+					}
+
+					const member = oldData.members?.find(
+						(item) => Number(item.id) === Number(peopleId),
+					);
+					const nextAttendee: ServiceSessionAttendee = {
+						id: Date.now(),
+						people_id: peopleId,
+						full_legal_name: member?.full_legal_name ?? null,
+						guest_name: null,
+						guest_phone: null,
+						cell_ids: [numericCellId],
+						checked_in_at: new Date().toISOString(),
+					};
+
+					return {
+						...oldData,
+						attendees: [...(oldData.attendees ?? []), nextAttendee],
+						attendee_count: (oldData.attendee_count ?? 0) + 1,
+					};
+				},
+			);
+
+			return { previousData };
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({
+				queryKey: [
+					"cell-service-session",
+					numericCellId,
+					numericSessionId,
+				],
+			});
+			queryClient.invalidateQueries({
+				queryKey: ["cell-service-sessions", numericCellId],
+			});
+		},
+		onError: (error, _variables, context) => {
+			if (context?.previousData) {
+				queryClient.setQueryData(
+					[
+						"cell-service-session",
+						numericCellId,
+						numericSessionId,
+					],
+					context.previousData,
+				);
+			}
+			if (!isSessionClosedError(error)) return;
+			queryClient.invalidateQueries({
+				queryKey: [
+					"cell-service-session",
+					numericCellId,
+					numericSessionId,
+				],
 			});
 		},
 	});
