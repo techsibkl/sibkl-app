@@ -93,6 +93,9 @@ export function cellAttendanceErrorMessage(
 	if (error?.err_code === "SESSION_CLOSED") {
 		return "This session is closed. Attendance is frozen.";
 	}
+	if (error?.err_code === "SESSION_EXPIRED") {
+		return "This session has already passed and is no longer accepting sign-ins.";
+	}
 	if (error?.err_code === "SESSION_NOT_STARTED") {
 		return "Check-in opens on the meeting day.";
 	}

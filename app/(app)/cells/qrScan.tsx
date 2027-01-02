@@ -1,4 +1,8 @@
-import { useSignInToCellSessionMutation } from "@/hooks/CellAttendance/useCellAttendanceMutation";
+import {
+	useSignInToCellSessionMutation,
+	useSignInToServiceSessionMutation,
+} from "@/hooks/CellAttendance/useCellAttendanceMutation";
+import { fetchServiceSessionHeader } from "@/services/CellAttendance/cellAttendance.service";
 import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
 import { useSinglePersonQuery } from "@/hooks/People/usePeopleQuery";
 import { useAuthStore } from "@/stores/authStore";
@@ -49,6 +53,8 @@ export default function QrScan() {
 	const { data: person } = useSinglePersonQuery(personId ?? -1);
 	const { mutateAsync: signIn } =
 		useSignInToCellSessionMutation(resolvedCellId);
+	const { mutateAsync: signInToService } =
+		useSignInToServiceSessionMutation(resolvedCellId);
 
 	const myMemberRecord = cell?.members?.find(
 		(member) => Number(member.id) === Number(personId),
@@ -89,7 +95,15 @@ export default function QrScan() {
 			}
 			setScanState("loading");
 			try {
-				await signIn({ attendanceId: data, peopleId: personId });
+				const serviceSession = await fetchServiceSessionHeader(data);
+				if (serviceSession) {
+					await signInToService({
+						sessionId: data,
+						peopleId: personId,
+					});
+				} else {
+					await signIn({ attendanceId: data, peopleId: personId });
+				}
 				setMessage("Attendance recorded successfully!");
 				setScanState("success");
 			} catch (err: any) {
@@ -106,6 +120,7 @@ export default function QrScan() {
 			scanState,
 			personId,
 			signIn,
+			signInToService,
 			isCellLoading,
 			canSelfCheckIn,
 			membershipStatus,

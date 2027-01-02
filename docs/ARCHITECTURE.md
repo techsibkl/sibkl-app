@@ -98,7 +98,7 @@ Screens are the files under `app/(app)/` and `app/(auth)/`. Shared UI is under `
 | Area | Screens |
 | --- | --- |
 | Home | `app/(app)/home/index.tsx`, `launch.tsx`, `profile/` |
-| Cells | `cells/index.tsx`, `cells/profile/[id].tsx`, `cells/sessions/`, `cells/qrScan.tsx`, `cells/scanner.tsx` |
+| Cells | `cells/index.tsx`, `cells/profile/[id].tsx`, `cells/sessions/`, `cells/qrScan.tsx`, `cells/scanner.tsx`. Service detail: `components/Cells/ServiceSessionDetail.tsx` |
 | Events | `events/index.tsx`, `events/[eventId]/`, `events/qrScan.tsx`, `events/scanner.tsx` |
 | People and flows | `people/index.tsx`, `flows/index.tsx`, `profile/[id].tsx` |
 | Leaders | `leaders/index.tsx`, `leaders/[category].tsx` |
@@ -183,8 +183,8 @@ Services and methods that are called:
 | `services/User/user.service.ts` | PUT `users/update-device-token` |
 | `services/Person/person.service.ts` | GET `people`, `people/paginated`, `people/:id`, `people/scoped`, `people/scoped-masked`, `people/with-no-uid` (unauthenticated), PUT `people/update/:id` |
 | `services/Cell/cell.service.ts` | GET `cells`, `cells/public`, `cells/:id`. POST join, remove-members, add-members, toggle-core. PUT member-status |
-| `services/CellAttendance/cellAttendance.service.ts` | Session create, sign-in, manual sign-in, remove attendee, list, get, PATCH close, attendance stats |
-| `services/Event/event.service.ts` | GET `events?status=published`, GET `events/:id`, POST participants, GET `events/myEvents`, POST `events/claimMyEvents`, POST check-in |
+| `services/CellAttendance/cellAttendance.service.ts` | Cell-group session create, sign-in, manual sign-in, remove attendee, list, get, PATCH close, attendance stats. Service header, self check-in, and cell-filtered service reads |
+| `services/Event/event.service.ts` | GET `events?status=published`, GET `events/:id`, POST participants, GET `events/myEvents`, POST `events/claimMyEvents`, POST door check-in |
 | `services/Flow/flow.service.ts` | GET `flows`, POST `peopleFlows`, PUT `updateCustomAttr`, PUT `updateStep` |
 | `services/Flow/assign.service.ts` | POST `assign/person`, `assign/district`, `assign/cell` |
 | `services/District/district.service.ts` | GET `districts`, GET `districts/cells/:id` |
@@ -246,7 +246,9 @@ The device token is stored by `PUT /users/update-device-token` with the Firebase
 
 Scheme `sibklapp` is set in `app.config.ts`. `expo-linking` imports, URL listeners, and auth callback routes are **Not found**.
 
-`app/(app)/events/scanner.tsx` comments that it remains for existing links. The screen `router.replace`s to `/(app)/events/qrScan` with `eventId` and `participantId`.
+`app/(app)/events/scanner.tsx` comments that it remains for existing links. The screen `router.replace`s to `/(app)/events/qrScan` with `eventId` and `participantId`. Event check-in still posts `/events/:eventId/participants/:participantId/checkin`.
+
+Cell-profile Scan reads a session id, then `GET /cells/service-sessions/:session_id`. A service posts `/cells/service-sessions/:session_id/sign-in`. A 404 keeps the cell-group sign-in path. Sessions list also loads `GET /cells/:id/service-sessions`. Service detail is `components/Cells/ServiceSessionDetail.tsx`.
 
 ## 19. Native platform integrations
 
@@ -314,7 +316,7 @@ npm scripts `ios:dev`, `ios:staging`, `ios:prod`, `android:*` run `expo run:ios`
 
 - Firebase Auth on device for email and password, including reauthentication before password or email change.
 - API calls attach the Firebase ID token except for guest mode and `allowUnauthenticated` service options.
-- Client CASL from `utils/casl/defineAbilityFor.ts` is built in `handleAuthStateChange` and `refreshPerson`. Screens such as `app/(app)/cells/profile/[id].tsx` call `ability.can`. `utils/casl/helper.ts` `canDeleteCellMember` is used on the cell profile screen. `hasAbility` in that helper has no callers.
+- Client CASL from `utils/casl/defineAbilityFor.ts` is built in `handleAuthStateChange` and `refreshPerson`. Screens such as `app/(app)/cells/profile/[id].tsx` call `ability.can`. `utils/casl/helper.ts` `canDeleteCellMember` is used on the cell profile screen. `hasAbility` in that helper has no callers. Profile `app/(app)/profile/[id].tsx` hides home address unless the viewer is the person or has `read PeopleHomeAddress`.
 - Camera permission strings are in `app.config.ts`.
 - Account delete calls the backend `DELETE /users/delete-account` and then deletes the Firebase user on the device.
 

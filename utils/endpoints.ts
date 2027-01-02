@@ -72,6 +72,30 @@ export const apiEndpoints = {
 			_endpoint(`cells/${cellId}/sessions`),
 		getSessionById: (cellId: number | string, sessionId: number | string) =>
 			_endpoint(`cells/${cellId}/sessions/${sessionId}`),
+		getServiceSession: (sessionId: number | string) =>
+			_endpoint(`cells/service-sessions/${sessionId}`),
+		signInToServiceSession: (sessionId: number | string) =>
+			_endpoint(`cells/service-sessions/${sessionId}/checkin`),
+		getCellServiceSessions: (cellId: number | string) =>
+			_endpoint(`cells/${cellId}/service-sessions`),
+		getCellServiceSessionById: (
+			cellId: number | string,
+			sessionId: number | string,
+		) => _endpoint(`cells/${cellId}/service-sessions/${sessionId}`),
+		checkInCellServiceSession: (
+			cellId: number | string,
+			sessionId: number | string,
+		) =>
+			_endpoint(
+				`cells/${cellId}/service-sessions/${sessionId}/checkin`,
+			),
+		removeCellServiceAttendee: (
+			cellId: number | string,
+			sessionId: number | string,
+		) =>
+			_endpoint(
+				`cells/${cellId}/service-sessions/${sessionId}/remove-attendee`,
+			),
 		closeSession: (cellId: number | string, sessionId: number | string) =>
 			_endpoint(`cells/${cellId}/sessions/${sessionId}/close`),
 		getAttendanceStats: (cellId: number | string) =>

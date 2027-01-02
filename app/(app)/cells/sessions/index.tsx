@@ -2,9 +2,15 @@ import CreateSessionSheet from "@/components/Cells/CreateSessionSheet";
 import SessionCard from "@/components/Cells/SessionCard";
 import SharedBody from "@/components/shared/SharedBody";
 import { useSingleCellQuery } from "@/hooks/Cell/useSingleCellQuery";
-import { useCellSessionsQuery } from "@/hooks/CellAttendance/useCellAttendanceQuery";
+import {
+	useCellServiceSessionsQuery,
+	useCellSessionsQuery,
+} from "@/hooks/CellAttendance/useCellAttendanceQuery";
 import { useSinglePersonQuery } from "@/hooks/People/usePeopleQuery";
-import { CellSession } from "@/services/CellAttendance/cellAttendance.type";
+import {
+	CellSession,
+	isServiceSession,
+} from "@/services/CellAttendance/cellAttendance.type";
 import { useAuthStore } from "@/stores/authStore";
 import {
 	BottomSheetModal,
@@ -87,16 +93,26 @@ export default function SessionsScreen() {
 		isError: isSessionsError,
 		refetch: refetchSessions,
 	} = useCellSessionsQuery(cellId);
+	const {
+		data: serviceSessions,
+		isLoading: isServiceSessionsLoading,
+		refetch: refetchServiceSessions,
+	} = useCellServiceSessionsQuery(cellId);
 
 	const { data: cellData } = useSingleCellQuery(cellId);
 
 	const handleRefresh = async () => {
 		setRefreshing(true);
-		await refetchSessions();
+		await Promise.all([refetchSessions(), refetchServiceSessions()]);
 		setRefreshing(false);
 	};
 
-	const upcoming = (sessions ?? [])
+	const listedSessions = [
+		...(sessions ?? []),
+		...(serviceSessions ?? []),
+	];
+
+	const upcoming = listedSessions
 		.filter(isUpcomingOrLive)
 		.sort(
 			(a, b) =>
@@ -104,7 +120,7 @@ export default function SessionsScreen() {
 				new Date(b.meeting_date).getTime(),
 		);
 
-	const past = (sessions ?? [])
+	const past = listedSessions
 		.filter((s) => !isUpcomingOrLive(s))
 		.sort(
 			(a, b) =>
@@ -145,7 +161,7 @@ export default function SessionsScreen() {
 		</View>
 	);
 
-	if (isSessionsLoading) {
+	if (isSessionsLoading || isServiceSessionsLoading) {
 		return (
 			<SharedBody>
 				<ScrollView
@@ -188,7 +204,7 @@ export default function SessionsScreen() {
 					keyExtractor={(item, index) => {
 						if (item.type === "header") return `header-${index}`;
 						if (item.type === "create-card") return "create-card";
-						return String(item.data.id);
+						return `${isServiceSession(item.data) ? "service" : "cell"}-${item.data.id}`;
 					}}
 					getItemType={(item) => item.type}
 					contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
@@ -230,6 +246,11 @@ export default function SessionsScreen() {
 										params: {
 											sessionId: item.data.id,
 											cellId: cellId,
+											session_type: isServiceSession(
+												item.data,
+											)
+												? "service"
+												: "cell",
 										},
 									})
 								}

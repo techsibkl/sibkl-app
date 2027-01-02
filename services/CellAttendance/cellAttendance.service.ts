@@ -7,6 +7,8 @@ import {
   CellSession,
   CellSessionDetail,
   CellSessionMember,
+  ServiceSessionDetail,
+  ServiceSessionHeader,
 } from "./cellAttendance.type";
 
 export const signInToCellSession = async (
@@ -100,12 +102,168 @@ export const fetchCellSessions = async (
 	const rows = Array.isArray(json.data) ? json.data : [];
 	return rows.map((item: CellSession) => ({
 		...item,
+		session_type: item.session_type ?? "cell",
 		attendee_count: Number(item.attendee_count ?? 0),
 		member_count: Number(item.member_count ?? 0),
 		guest_count: Number(item.guest_count ?? 0),
 		total_members: Number(item.total_members ?? 0),
 		status: item.status ?? "open",
 	}));
+};
+
+const isNotFoundError = (json: ReturnVal, status: number) =>
+	status === 404 ||
+	json.status_code === 404 ||
+	json.err_code === "SESSION_NOT_FOUND";
+
+export const fetchServiceSessionHeader = async (
+	sessionId: string | number,
+): Promise<ServiceSessionHeader | null> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.getServiceSession(sessionId),
+	);
+	const json: ReturnVal = await response.json();
+	if (
+		isNotFoundError(json, response.status) ||
+		response.status === 400 ||
+		json.status_code === 400
+	) {
+		return null;
+	}
+	if (!json.success) throw json;
+	const data = (json.data ?? {}) as ServiceSessionHeader;
+	return {
+		id: Number(data.id),
+		session_type: "service",
+		district_id: Number(data.district_id),
+		status: data.status ?? "active",
+		meeting_date: data.meeting_date,
+		title: data.title ?? "Service",
+	};
+};
+
+export const signInToServiceSession = async (
+	sessionId: string | number,
+	peopleId: number,
+	cellId?: number,
+): Promise<void> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.signInToServiceSession(sessionId),
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				people_id: peopleId,
+				...(cellId ? { cell_id: cellId } : {}),
+			}),
+		},
+	);
+	const json: ReturnVal = await response.json();
+	if (!json.success) throw json;
+};
+
+export const checkInCellServiceSession = async (
+	cellId: number,
+	sessionId: number,
+	peopleId: number,
+): Promise<void> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.checkInCellServiceSession(cellId, sessionId),
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ people_id: peopleId }),
+		},
+	);
+	const json: ReturnVal = await response.json();
+	if (!json.success) throw json;
+};
+
+export const removeCellServiceAttendee = async (
+	cellId: number,
+	sessionId: number,
+	peopleId: number,
+): Promise<void> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.removeCellServiceAttendee(cellId, sessionId),
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ people_id: peopleId }),
+		},
+	);
+	const json: ReturnVal = await response.json();
+	if (!json.success) throw json;
+};
+
+export const fetchCellServiceSessions = async (
+	cellId: number,
+): Promise<CellSession[]> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.getCellServiceSessions(cellId),
+	);
+	const json: ReturnVal = await response.json();
+	if (!json.success) throw json;
+	const rows = Array.isArray(json.data) ? json.data : [];
+	return rows.map((item: CellSession) => ({
+		...item,
+		session_type: "service" as const,
+		cell_id: null,
+		title: item.title ?? "Service",
+		attendee_count: Number(item.attendee_count ?? 0),
+		member_count: 0,
+		guest_count: 0,
+		total_members: 0,
+		status: item.status ?? "active",
+		created_by: Number(item.created_by ?? 0),
+	}));
+};
+
+export const fetchCellServiceSessionById = async (
+	cellId: number,
+	sessionId: number,
+): Promise<ServiceSessionDetail> => {
+	const response = await secureFetch(
+		apiEndpoints.cells.getCellServiceSessionById(cellId, sessionId),
+	);
+	const json: ReturnVal = await response.json();
+	if (!json.success) throw json;
+	const data = (json.data ?? {}) as ServiceSessionDetail;
+	const attendees = Array.isArray(data.attendees)
+		? data.attendees.map((attendee) => ({
+				...attendee,
+				id: Number(attendee.id),
+				people_id: toPeopleId(attendee.people_id),
+				full_legal_name: attendee.full_legal_name ?? null,
+				guest_name: attendee.guest_name ?? null,
+				guest_phone: attendee.guest_phone ?? null,
+				cell_ids: Array.isArray(attendee.cell_ids)
+					? attendee.cell_ids.map(Number)
+					: [],
+				checked_in_at: attendee.checked_in_at ?? null,
+			}))
+		: [];
+	const members = Array.isArray(data.members)
+		? data.members.map((member) => ({
+				id: Number(member.id),
+				full_legal_name: member.full_legal_name ?? "",
+				email: member.email ?? "",
+				phone: member.phone ?? "",
+			}))
+		: [];
+	return {
+		id: Number(data.id),
+		session_type: "service",
+		district_id: Number(data.district_id),
+		cell_id: null,
+		title: data.title ?? "Service",
+		meeting_date: data.meeting_date,
+		status: data.status ?? "active",
+		attendee_count: Number(data.attendee_count ?? attendees.length),
+		created_by: data.created_by == null ? null : Number(data.created_by),
+		attendees,
+		members,
+	};
 };
 
 const normalizeSessionMember = (member: CellSessionMember): CellSessionMember => ({
