@@ -190,25 +190,49 @@ All, My Cells, and District list active cells only (`CellStatus`: `PENDING`, `IN
 
 **District tab.** Shown when the signed-in person is `District Pastor` or `District Admin` and `pastor_district_ids` or `admin_district_ids` is non-empty. It loads `useCellsQuery` (authenticated cell list; the query stays disabled otherwise) and keeps `ACTIVE` cells whose `district_id` is in that set. Cards show `district_name`. A failed load shows `Couldn't load district cells`. My Cells stays the person’s own approved memberships; the District tab is the overseen list.
 
-**Who can manage a cell** (`profile/[id].tsx`), from the loaded cell and the current person:
+**Who can act on a cell** is `hooks/Cell/useCellAccess.ts`. The profile screen, roster, member sheet, and attendance tab all use it. It reads the people query for the signed-in person, and falls back to `user.person`, plus the loaded cell.
 
-| Role | How it is detected | What the screen allows |
-|------|--------------------|------------------------|
-| Cell leader | `leader_of_cell_ids`, or `cell_leader_1` / `cell_leader_2` | Members, sessions, join requests. **Edit info** opens the CMS form in the browser |
-| Zone leader | `zone_leader_1` / `zone_leader_2` on this cell (not `leader_of_cell_ids`) | Same manage actions, including **Edit info** |
-| Cell core | `core_of_cell_ids`, or `is_core` on their roster row | Add/remove members, review joins, sessions. Not treated as a leader for Edit info |
+| Flag | How it is detected |
+|------|--------------------|
+| Cell leader | `leader_of_cell_ids` contains this cell, or `cell_leader_1` / `cell_leader_2` is this person |
+| Zone leader of this cell | `zone_leader_1` / `zone_leader_2` is this person. That slot is not `leader_of_cell_ids` |
+| Core | `core_of_cell_ids`, or `is_core` on their roster row |
+| `canManageCell` | any of the three |
+| `isLeader` | cell leader or zone leader of this cell |
+| `canUpdateMembers` | `canManageCell`, or CASL `update` on `CellMembers` with `{ cell_ids: cellId }` |
+| `canSelfCheckIn` | `canCheckInToCell` in `utils/cellMembership.ts` |
 
-CASL (`utils/casl/defineAbilityFor.ts`) mirrors that split. Cell leaders and zone leaders share rules on `leader_of_cell_ids` (profile, flows, notes, cell details, members, sessions). Zone leaders also get `CellMembers` and `CellSession` on any cell where `zone_leader_1` or `zone_leader_2` is their person id. They do not get `CellDetails` update from the zone slot alone.
+**Edit info** opens the CMS cell form in the browser and shows for `isLeader` only.
 
-Client CASL is UX. The API still authorizes.
+**Profile actions.** Scan shows when `canSelfCheckIn` (the flag `cellAttendance` still locks it). Add shows when `canUpdateMembers`. Sessions shows when `canManageCell` and the person is a zone leader of this cell, core, or `ability.can("read", "CellSession")`. `isCellLeader` is not in that last condition, so a person who is only `cell_leader_1` / `cell_leader_2`, with no `Cell Leader` role and no core flag, does not see Sessions. People who cannot update members see `ACTIVE` roster rows only. Managers also get `PENDING` and `REJECTED` sections.
 
-**Roster** (`MembersList` / `MemberRow`). Sort is cell leaders (`cell_leader_1` / `cell_leader_2`), then zone leaders (`zone_leader_1` / `zone_leader_2`), then `is_core`, then everyone else, then name. Badges are Leader, Zone Leader, and CORE. The Zone Leader badge is the cell’s zone-leader slot, not a role string on the member.
+CASL (`utils/casl/defineAbilityFor.ts`) is separate from the slot checks above. The `Cell Leader` role grants profile, flows, notes, cell details, members, and sessions on `leader_of_cell_ids`. The `Zone Leader` role grants the same subjects on `zone_leader_of_cell_ids`, including `CellDetails` update. Client CASL is UX. The API still authorizes.
 
-**Remove.** `canRemoveMembers` is cell leader, zone leader of this cell, or core. The action sheet also blocks removing yourself. A core cannot remove `cell_leader_1` or `cell_leader_2`; a cell or zone leader can. `handleRemoveMember` repeats that guard.
+**Roster** (`MembersList` / `MemberRow`). Inside a status section the sort is `is_zone_leader`, then `is_cell_leader`, then `is_core`, then name. Badges use those flags on the member row. One person can show more than one badge. Do not compare the row to `cell.cell_leader_1` to decide the badge.
+
+**Remove.** `MemberActionSheet` shows Remove when `canDeleteCellMember` (`utils/casl/helper.ts`) is true. The subject is `CellMembers` with the target `id`, this cell’s `cell_ids`, `cell.district_id`, and a rank. Rank is the highest flag on the target: zone leader 3, cell leader 2, core 1, member 0.
+
+Cell Leader, Zone Leader, and Cell Core may delete only a strictly lower rank, and not themselves. District Pastor and District Admin may delete any rank, including themselves, when `cell.district_id` is in their district list. Cell Admin, Senior Pastor, and Super Admin `manage` `CellMembers` with no rank condition.
+
+| Caller | Scope | Can remove |
+|--------|-------|------------|
+| Cell Leader | `leader_of_cell_ids` | members and core, not themselves |
+| Zone Leader | `zone_leader_of_cell_ids` | members, core, and cell leaders, not themselves |
+| Cell Core | `core_of_cell_ids` | members only, not themselves |
+| District Pastor, District Admin | `cell.district_id` in their district ids | any rank |
+| Cell Admin, Senior Pastor, Super Admin | `manage` on `CellMembers` | any rank |
+
+**Toggle core** is not the same check. It shows for `isLeader`, not for yourself, and not when the target has `is_cell_leader` or `is_zone_leader`.
 
 **Add.** `addCellMembers` returns the full roster (phone, status, `is_core`). The picker row only has a name, so the cell query is replaced with that response when it is a non-empty array. A batch add that fails (a removed membership row can still exist) retries one person at a time, then `updateMemberStatus(..., "ACTIVE")`.
 
-**Sessions.** Create is allowed when `ability.can("manage", "CellSession")`, or when this cell is in `leader_of_cell_ids` / `core_of_cell_ids` and `ability.can("create", "CellSession")`. Close is `manage CellSession` or leader/core of this cell. Cell Admin can create and close through the `manage` grant; the screens do not check `manage all`. A person who is only `zone_leader_1` / `zone_leader_2` is a leader on the cell profile, but those session screens do not count that slot as leader/core.
+**Sessions.** Create is allowed when `ability.can("manage", "CellSession")`, or when this cell is in `leader_of_cell_ids` / `core_of_cell_ids` and `ability.can("create", "CellSession")`. Close is `manage CellSession` or that same id list. Cell Admin can create and close through the `manage` grant. A person who is only `zone_leader_1` / `zone_leader_2` can open Sessions from the profile, but `sessions/index.tsx` and `sessions/[sessionId].tsx` do not treat that slot as leader or core. A `Zone Leader` role still receives `CellSession` on `zone_leader_of_cell_ids`.
+
+**Attendance.** `AttendanceTabContent` takes `cellId` and loads its own queries. Cell-wide stats run only when `canManageCell`. "My attendance" uses `fetchPersonSessionAttendance` against the loaded sessions. `cells.getAttendanceStatsByPerson` remains in `utils/endpoints.ts` and has no caller.
+
+The profile screen is already a `ScrollView`. The attendance tab is a `View` inside it. A second `ScrollView` there kept the lists from scrolling with the page.
+
+Self check-in and the leader attendance toggle call `invalidateCellAttendanceQueries`: `cell-sessions`, `cell-session`, `cell-attendance-stats`, and `person-session-attendance`. Profile pull-to-refresh does the same. A check-in that only refreshed the session list left this tab on the previous counts.
 
 ---
 
@@ -250,7 +274,9 @@ Components: `FlowSelect`, `StatusTabs`, `PeopleFlowAssignedList`, action dialogs
 
 **District / cell assignment.** `AssignDistrictCellAction` reads `action.value`: `district`, `cell`, or anything else (both). The cell picker also requires `useFeatureFlag("cellFollowUp")`. Districts come from `useDistrictsQuery` (`GET /districts`). Cells for the selected district come from `useAssignableCellsQuery`. Save uses `useAssignDistrictMutation` and the cell assign mutation.
 
-The person picker (`PersonListItem`) and the add-member sheet show a **Has account** chip when `has_account` is true. `fetchPeopleScopedFields` and `fetchPeopleScopedMaskedFields` treat `1` as true and sort people with an account first, then by name.
+The person picker (`PersonListItem`) and the add-member sheet show a **Has account** chip when `has_account` is true. The picker row also shows `email` and `phone` when those fields are set. `fetchPeopleScopedFields` and `fetchPeopleScopedMaskedFields` treat `1` as true and sort people with an account first, then by name.
+
+`PeopleFlow` includes optional `district_ids`, `cell_ids`, and `flow_assignee_ids` for the same conditions as profile and note checks. Assign and complete still build the CASL subject in the dialog from `district_id`, `assigned_cell_id`, and `assignee_id` (`PeopleFlowDialog`, `MoveToStep`). They do not read those three arrays off the row.
 
 Own profile edit (`home/profile/updateProfile`) disables the email field and deletes `email` before `updatePeople`. The Settings “Change email” row is commented out.
 
@@ -318,6 +344,10 @@ Registered in **root** `app/_layout.tsx`, not only as a hidden tab.
 
 Navigate: `router.push({ pathname: "/(app)/profile/[id]", params: { id, backPath } })`.
 
+**Home address.** On another person’s profile, the Address row (`full_home_address`) shows when `ability.can("read", "PeopleHomeAddress")`. It also shows when the profile is the signed-in person (`people_id` or `person.id`). That grant is Cell Admin, People Admin, District Pastor, and District Admin. Phone and email on this screen are not behind it.
+
+`utils/people/homeAddress.ts` names `full_home_address`, `town`, `city`, `state`, and `postcode`. Neither the profile view nor own-profile edit calls that helper. Own-profile edit (`home/profile/updateProfile`) still shows and submits `full_home_address`, `city`, `state`, and `postcode`. The comment in `defineAbilityFor` says `GET /people/:id` and people lists omit home address unless the permission is present. A new address line on `profile/[id].tsx` needs the same `canSeeAddress` check.
+
 ---
 
 ## 6. Auth group — `(auth)/`
@@ -327,19 +357,18 @@ Navigate: `router.push({ pathname: "/(app)/profile/[id]", params: { id, backPath
 | `_layout.tsx` | Stack for all auth screens; `SharedHeader` on some |
 | `splash.tsx` | Loading splash (logo animation) |
 | `sign-in.tsx` | Email/password login |
-| `sign-up.tsx` | New user registration |
-| `new-account.tsx` | Account creation flow |
-| `claim-set-password.tsx` | Claim existing person record |
+| `sign-up.tsx` | Email only. Sends `otp/create`, then `verify-otp` |
+| `verify-otp.tsx` | Email code, then profile suggestions. SMS only if a profile is already selected |
+| `suggest-profile.tsx` | Claim a suggested person, or continue as a new account |
+| `new-account.tsx` | Password for a verified email that is not claiming a person |
+| `claim-set-password.tsx` | Password, then link the Firebase user to `people_id` |
 | `complete-profile.tsx` | Post-signup profile completion |
 | `forgot-password.tsx` | Password reset |
-| `selected-account.tsx` | Pick account to claim |
-| `verify-otp.tsx` | OTP verification |
+| `selected-account.tsx` | SMS or email OTP for a profile already in the claim store. Nothing navigates here |
 
 `complete-profile` header back triggers sign-out confirm dialog.
 
-**Claim an existing person.** `selected-account` offers email OTP (`POST /otp/create` with `person_id`) and SMS OTP (`POST /otp/send-sms` with `person_id`, Twilio Verify). Both are `allowUnauthenticated`. Email is offered when the masked email contains `@`. SMS is offered when the phone has at least 7 digits. Otherwise the button tells the user to ask a cell leader or an admin to update the contact.
-
-`claimStore.verificationChannel` is `"email"` or `"sms"`. On `verify-otp`, SMS mode also requires `selectedProfile`. A leftover `"sms"` channel with no profile stays on the email path, so it does not run during new-account signup. SMS resend waits 60 seconds and allows 2 further sends (the screen on `selected-account` already used one). Email resend waits 30 seconds and allows 3. Verify SMS is `POST /otp/verify-sms` with `{ person_id, otpCode }`. Email verify is `POST /otp/verify`. Success returns `{ email }` (empty when the person has none) and opens `claim-set-password`. A new account with no claimed profile creates the Firebase user and opens `complete-profile`.
+Signup no longer lists people without accounts. The steps, the `claim_token`, and the late profile load are in `docs/CLAIM_ACCOUNT.md`.
 
 ---
 
@@ -406,7 +435,7 @@ Pure async functions — one folder per domain, paired with `*.types.ts` where n
 | Service | File | Main exports |
 |---------|------|--------------|
 | Auth | `Auth/auth.service.ts` | `createAccount`, `getPersonOfUid`, `deleteAccount` |
-| Person | `Person/person.service.ts` | `fetchPeople`, `fetchPeoplePaginated`, `fetchPersonById`, `updatePeople` |
+| Person | `Person/person.service.ts` | `fetchPeople`, `fetchPeoplePaginated`, `fetchPersonById`, `suggestUnclaimedPeople`, `updatePeople` |
 | Cell | `Cell/cell.service.ts` | Cell fetch helpers |
 | Flow | `Flow/flow.service.ts` | `fetchFlows`, `fetchPeopleFlow`, mutations |
 | Note | `Note/notes.service.ts` | CRUD notes |
@@ -415,7 +444,7 @@ Pure async functions — one folder per domain, paired with `*.types.ts` where n
 | Resource | `Resource/resource.service.ts` | `getResources`, `getCategoryResources` |
 | Template | `Template/template.service.ts` | WhatsApp templates |
 | User | `User/user.service.ts` | `updateDeviceToken` |
-| OTP | `OTP/otp.service.ts` | `sendOTP`, `verifyOTP`, `sendSmsOTP`, `verifySmsOTP` |
+| OTP | `OTP/otp.service.ts` | `sendEmailOTP`, `verifyOTP`, `sendSmsOTP`, `verifySmsOTP` |
 | District | `District/district.service.ts` | `fetchDistricts`, `fetchDistrictCells` |
 | Event | `Event/event.service.ts` | List, detail, register, claim, check-in |
 | System | `System/system.service.ts` | `getSystemConfig` (`GET /system/config`) |
@@ -481,9 +510,9 @@ TanStack Query layer — mirrors `services/`:
 
 | Folder | Hooks |
 |--------|-------|
-| `People/` | `usePeopleQuery`, `usePeoplePaginatedQuery`, `useSinglePersonQuery` |
+| `People/` | `usePeopleQuery`, `usePeoplePaginatedQuery`, `useSinglePersonQuery`, `useSuggestUnclaimedMutation` |
 | `Flows/` | `useFlowsQuery`, `usePeopleFlowQuery`, mutations |
-| `Cell/` | `useCellQuery` (optional `enabled`, used by the District tab), `useCellsPublicQuery`, `useSingleCellQuery` |
+| `Cell/` | `useCellQuery` (optional `enabled`, used by the District tab), `useCellsPublicQuery`, `useSingleCellQuery`, `useCellAccess` |
 | `District/` | `useDistrictsQuery`, `useAssignableCellsQuery` |
 | `CellAttendance/` | Session and attendance queries / mutations |
 | `Event/` | `useEventQuery`, `useMyEventRegistrationsQuery` (includes claim-once), `useEventCheckInMutation` |
@@ -506,7 +535,7 @@ Zustand for client/session state:
 |-------|------|
 | `authStore.ts` | Firebase user, app user, guest mode, CASL `ability`, `personRevision`, sign-in/out |
 | `signUpStore.ts` | Multi-step signup state |
-| `claimStore.ts` | Claim-existing-account flow (person records, not event claim). `verificationChannel` is `email` or `sms` |
+| `claimStore.ts` | Claim flow (person records, not event claim). Holds `selectedProfile`, `verificationChannel` (`email` or `sms`), `claimToken`, and `suggestions`. Memory only. See `docs/CLAIM_ACCOUNT.md` |
 | `systemStore.ts` | Runtime feature flags, launch status, store-update prompt. Disk files are fallback only |
 
 Server data lives in TanStack Query, not stores. Flags and launch state are the exception: they live in `systemStore` because tabs read them before a screen mounts. See `docs/FEATURE_FLAGS.md`.
@@ -529,6 +558,7 @@ Server data lives in TanStack Query, not stores. Flags and launch state are the 
 | `vimeo.ts` | Parse allowlisted Vimeo links and build the embed document |
 | `eventRegistrationGates.ts` | Published + registration window; check-in gate |
 | `cellMembership.ts` | `PENDING` / `ACTIVE` / `REJECTED` / `REMOVED` and check-in copy |
+| `people/homeAddress.ts` | Address field keys. The profile screen gates the row itself. See the profile section |
 | `casl/defineAbilityFor.ts` | Role → permission rules, including `Zone Leader` |
 | `casl/helper.ts` | CASL utilities |
 | `tempEnv.ts` | Local dev API URL override |
@@ -624,7 +654,7 @@ See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See 
 | Auth / guest behavior | `stores/authStore.ts`, `app/_layout.tsx` routing |
 | Permissions | `utils/casl/defineAbilityFor.ts` |
 | Stale roles after an admin change | `X-Person-Revision` in `utils/secureFetch.ts`, `authStore.refreshPerson` |
-| Zone leader cell access | `defineAbilityFor` (`zone_leader_1` / `zone_leader_2`) and `cells/profile/[id].tsx` |
+| Zone leader cell access | `hooks/Cell/useCellAccess.ts`, `defineAbilityFor` (`zone_leader_of_cell_ids`) |
 | Push notifications | `app/_layout.tsx` FCM setup, `User/user.service` token, topic `system-config` |
 | Top bar title / back | Domain `_layout.tsx` + `SharedHeader` |
 | Bottom navbar | `(app)/_layout.tsx` only |
@@ -632,7 +662,8 @@ See `docs/FEATURE_FLAGS.md` for server feature flags and the launch window. See 
 | Phone input / stored format | `utils/phone.ts`, `docs/PHONE_NUMBERS.md` |
 | Calendar date one day early | `utils/localDate.ts`, `docs/CALENDAR_DATES.md` |
 | Event list, claim, check-in, date-only display | `services/Event/event.service.ts`, `components/Events/EventDetailContent.tsx` |
-| Claim account by SMS | `app/(auth)/selected-account.tsx`, `services/OTP/otp.service.ts` |
+| Claim or create an account | `docs/CLAIM_ACCOUNT.md` |
+| Home address on a profile | `app/(app)/profile/[id].tsx` (`canSeeAddress`), `PeopleHomeAddress` in `defineAbilityFor` |
 | District cell list | `app/(app)/cells/index.tsx` (`showDistrictTab`) |
 | Leaders video or Share | `utils/vimeo.ts`, `components/Leaders/ViewResourceDialog.tsx` |
 | Expo SDK upgrade (53 → 54) | `docs/SDK_54_UPGRADE.md` |

@@ -6,6 +6,7 @@
 - [docs/FEATURE_FLAGS.md](./docs/FEATURE_FLAGS.md) — server feature flags and the launch window
 - [docs/PHONE_NUMBERS.md](./docs/PHONE_NUMBERS.md) — stored phone format for profile and events
 - [docs/CALENDAR_DATES.md](./docs/CALENDAR_DATES.md) — picker dates saved as `YYYY-MM-DD`
+- [docs/CLAIM_ACCOUNT.md](./docs/CLAIM_ACCOUNT.md) — email verification, profile suggestions, and linking an existing person
 
 ## Setup
 
